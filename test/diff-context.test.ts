@@ -75,7 +75,7 @@ describe("diffRevs", () => {
     ).toThrow(DiffContextError);
     expect(() =>
       diffRevs({ repo_path: "/r", diff_source: "telepathy" }),
-    ).toThrow("непонятный источник");
+    ).toThrow("неизвестный источник");
   });
 
   const invalidRanges: unknown[] = [[], "not-a-list", [123]];
@@ -125,7 +125,7 @@ describe("diffRevs", () => {
     });
     expect(result).toEqual({
       revs: null,
-      error: "ошибка: непонятный источник диффа: 'pr'",
+      error: "ошибка: неизвестный источник диффа: 'pr'",
     });
   });
 });
@@ -306,14 +306,14 @@ describe("hunkFor", () => {
 
   it("when side missing then error", async () => {
     const revs: DiffRevs = { repoPath: "/repo", baseCommit: "a^", headCommit: "a" };
-    await expect(hunkFor(revs, "a.py", "1", null)).rejects.toThrow("side не new/old");
+    await expect(hunkFor(revs, "a.py", "1", null)).rejects.toThrow("side должен быть");
   });
 
   it("when line not a number then error", async () => {
     const dir = await tempDir();
     const { repo, second } = await fixtureRepo(dir);
     const revs = diffRevs(rangeSession(repo, second))!;
-    await expect(hunkFor(revs, "src/a.py", "6x", "new")).rejects.toThrow("не число");
+    await expect(hunkFor(revs, "src/a.py", "6x", "new")).rejects.toThrow("некорректный номер строки");
   });
 
   it("when diff has non-utf8 bytes then decode replacement", async () => {
@@ -361,7 +361,7 @@ describe("buildContexts", () => {
       comment({ id: "c1", path: "src/a.py", line: "6", side: null }),
     ]);
     expect(contexts.get("c1")).toEqual([
-      "    ошибка: не удалось собрать дифф-контекст для src/a.py:6 +: side не new/old: null",
+      "    ошибка: не удалось собрать дифф-контекст для src/a.py:6 +: side должен быть 'new' или 'old': null",
     ]);
   });
 

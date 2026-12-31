@@ -90,7 +90,7 @@ export async function runList(
     const slug = resolveReplySlug(await reviewList(cwd, options.runner));
     const path = await sessionPathForSlug(slug, paths);
     if (path === null) {
-      throw new UsageError(`индекс не даёт файл сессии для '${slug}'`);
+      throw new UsageError(`в индексе tuicr (index.json) не найден файл сессии для '${slug}'`);
     }
     return listingFor(slug, [{ pid: 0, slug, path }], paths, log);
   }
@@ -112,7 +112,7 @@ function readingKey(c: Comment, filesOrder: Map<string, number>): ReadingKey {
   const trimmed = c.line.trim();
   if (!/^[+-]?\d+$/.test(trimmed)) {
     throw new UsageError(
-      `комментарий ${c.id}: номер строки не число: '${c.line}'`,
+      `комментарий ${c.id}: некорректный номер строки: '${c.line}'`,
     );
   }
   return [1, rank, parseInt(trimmed, 10), created];

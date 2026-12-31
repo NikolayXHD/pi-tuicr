@@ -25,14 +25,13 @@ const execFileAsync = promisify(execFile);
 
 /** Дефолт git/libgit2: столько контекста показывает TUI. */
 const CONTEXT_WIDTH = 3;
-/** Предел окна вокруг якоря: сплошные добавления не шлём целиком. */
+/** Отступ по обе стороны от якоря: сплошные добавления не шлём целиком. */
 const MAX_ANCHOR_WINDOW = 8;
 const EMPTY_TREE = "4b825dc642cb6eb9a060e54bf8d69288fbee4904";
 const ERROR_PREFIX = "ошибка: не удалось собрать дифф-контекст";
 /**
  * SessionDiffSource модели tuicr (serde snake_case). Контекст собираем
- * только для commit_range; остальные известные источники — осознанная
- * неподдержка.
+ * только для commit_range; остальные известные источники сознательно не поддерживаются.
  */
 const KNOWN_SOURCES = new Set([
   "commit_range",
@@ -72,7 +71,7 @@ export function diffRevs(data: TuicrSession): DiffRevs | null {
     source = "working_tree"; // serde default модели tuicr
   }
   if (typeof source !== "string" || !KNOWN_SOURCES.has(source)) {
-    throw new DiffContextError(`непонятный источник диффа: ${repr(source)}`);
+    throw new DiffContextError(`неизвестный источник диффа: ${repr(source)}`);
   }
   if (source !== "commit_range") return null;
   const commits = data.commit_range;
@@ -80,17 +79,17 @@ export function diffRevs(data: TuicrSession): DiffRevs | null {
     throw new DiffContextError(`commit_range пуст или не список: ${repr(commits)}`);
   }
   if (!commits.every((c) => typeof c === "string")) {
-    throw new DiffContextError("commit_range: не все элементы строки");
+    throw new DiffContextError("commit_range: не все элементы — строки");
   }
   // commit_range хранится от старых к новым, base_commit сессии — новейший
   if (data.base_commit !== commits[commits.length - 1]) {
     throw new DiffContextError(
-      `base_commit ${repr(data.base_commit)} != commit_range ${repr(commits[commits.length - 1])}`,
+      `base_commit ${repr(data.base_commit)} != последний элемент commit_range ${repr(commits[commits.length - 1])}`,
     );
   }
   const repo = data.repo_path;
   if (typeof repo !== "string") {
-    throw new DiffContextError(`repo_path отсутствует: ${repr(repo)}`);
+    throw new DiffContextError(`repo_path отсутствует или не строка: ${repr(repo)}`);
   }
   return { repoPath: repo, baseCommit: commits[0]!, headCommit: commits[commits.length - 1]! };
 }
@@ -110,9 +109,8 @@ export async function sessionRevs(
 /**
  * Строки контекста вокруг строки `line` стороны `side`.
  *
- * Рендер: отступ 4 пробела, маркер `>>` на строке якоря, окно вокруг якоря
- * не шире MAX_ANCHOR_WINDOW строк (обрезка помечена `...`). У хунка первой
- * строкой идёт `@@`-заголовок (он даёт номера строк), у синтетического
+ * Рендер: отступ 4 пробела, маркер `>>` на строке якоря, отступ по обе стороны от якоря — до MAX_ANCHOR_WINDOW строк
+ * (обрезка помечена `...`). У hunk'а первой строкой идёт `@@`-заголовок (он даёт номера строк), у синтетического
  * сообщения коммита заголовка нет. Все сбои — DiffContextError.
  */
 export async function hunkFor(
@@ -122,11 +120,11 @@ export async function hunkFor(
   side: string | null,
 ): Promise<string[]> {
   if (side !== "new" && side !== "old") {
-    throw new DiffContextError(`side не new/old: ${String(side)}`);
+    throw new DiffContextError(`side должен быть 'new' или 'old': ${repr(side)}`);
   }
   const trimmedLine = String(line).trim();
   if (!/^[+-]?\d+$/.test(trimmedLine)) {
-    throw new DiffContextError(`номер строки не число: ${line}`);
+    throw new DiffContextError(`некорректный номер строки: ${repr(line)}`);
   }
   const lineNo = parseInt(trimmedLine, 10);
   const commitMessage = COMMIT_MESSAGE_RE.exec(path);
@@ -148,7 +146,7 @@ export async function hunkFor(
 /**
  * Блок контекста на каждый line-комментарий: hunk или строка ошибки.
  *
- * revs=null — сознательная неподдержка источника: без контекста и без
+ * revs=null — источник сознательно не поддерживается: без контекста и без
  * ошибок. Все сбои пересборки ловятся и становятся отступленной строкой
  * «ошибка: …»; наружу ничего не падает.
  */
@@ -315,7 +313,7 @@ function anchorIndex(
 /**
  * Блок: заголовок (если он есть у hunk'а) и окно вокруг якоря.
  *
- * Окно не шире MAX_ANCHOR_WINDOW строк; обрезка помечена `...`, полные
+ * Отступ по обе стороны от якоря — до MAX_ANCHOR_WINDOW строк; обрезка помечена `...`, полные
  * границы hunk'а видны в `@@`-заголовке.
  */
 function renderWindow(header: string | null, body: string[], idx: number): string[] {

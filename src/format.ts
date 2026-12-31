@@ -5,7 +5,7 @@
 
 import type { Comment } from "./reviews.ts";
 
-/** Адрес комментария: `[метка] путь:строка ±`, `путь`, `review`. */
+/** Якорь комментария (без метки ревью): `путь:строка +` или `-`, `путь`, `review`. */
 export function anchor(c: Comment): string {
   if (c.path === null) return "review";
   if (c.line === null) return c.path;

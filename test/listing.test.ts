@@ -168,7 +168,7 @@ describe("runList", () => {
       stderr: "",
     });
     await expect(runList("/cwd", { paths, runner })).rejects.toThrow(
-      "индекс не даёт файл сессии",
+      "не найден файл сессии",
     );
   });
 });

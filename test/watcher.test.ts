@@ -199,7 +199,7 @@ describe("Watcher", () => {
     for (let i = 0; i < 12; i += 1) await scenario.watcher.tick();
     expect(scenario.frames).toHaveLength(2);
     expect(scenario.frames[0]).toBe(`${HEADER}\n\n[${LABEL}] src/a.py:1 + — вопрос`);
-    expect(scenario.frames[1]).toContain("не читается 10 раз подряд");
+    expect(scenario.frames[1]).toContain("10 раз подряд");
   });
 
   it("when ticks overlap then delivery happens once", async () => {

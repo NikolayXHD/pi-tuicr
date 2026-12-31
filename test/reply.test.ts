@@ -120,7 +120,7 @@ describe("resolveReplySlug", () => {
         [entry(LOCAL_A, { active: true }), entry(LOCAL_A, { active: false })],
         "main/commits/aaa1111..aaa1111",
       ),
-    ).toThrow("метка ревью не уникальна");
+    ).toThrow("метка ревью неуникальна");
   });
 
   it("when updated_at is equal then first slug wins", () => {
@@ -153,7 +153,7 @@ describe("reviewList", () => {
 
   it("when stdout is not JSON then error is usage", async () => {
     const runner: TuicrRunner = async () => ({ code: 0, stdout: "{broken", stderr: "" });
-    await expect(reviewList("/cwd", runner)).rejects.toThrow("не JSON");
+    await expect(reviewList("/cwd", runner)).rejects.toThrow("некорректный JSON");
   });
 });
 

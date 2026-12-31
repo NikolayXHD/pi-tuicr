@@ -85,7 +85,7 @@ export class NotifyState implements SeenStore {
       data = JSON.parse(raw);
     } catch (e) {
       this.log(
-        `состояние не прочитано (${messageOf(e)}) — известные комментарии разойдутся повторно`,
+        `состояние не прочитано (${messageOf(e)}) — уже доставленные комментарии придут повторно`,
       );
       return {};
     }

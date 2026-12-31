@@ -119,7 +119,7 @@ export function resolveReplySlug(
       throw new UsageError(`метка ревью не найдена: '${label}'`);
     }
     throw new UsageError(
-      `метка ревью не уникальна: '${label}'\n` +
+      `метка ревью неуникальна: '${label}'\n` +
         matches.map((e) => `  ${e.slug}`).join("\n"),
     );
   }
@@ -128,7 +128,7 @@ export function resolveReplySlug(
   if (active.length > 1) {
     throw new UsageError(
       "несколько активных ревью:\n" +
-        active.map((e) => `  ${e.slug} (updated ${e.updated_at})`).join("\n"),
+        active.map((e) => `  ${e.slug} (обновлено ${e.updated_at})`).join("\n"),
     );
   }
   const latest = data.reduce((best, e) =>
@@ -137,7 +137,7 @@ export function resolveReplySlug(
   return latest.slug;
 }
 
-/** Argv вызова `tuicr review add` по resolved-адресу. */
+/** Аргументы вызова `tuicr review add` по разобранному адресу. */
 export function replyArgv(
   slug: string,
   path: string | null,
@@ -169,7 +169,7 @@ export async function reviewList(
   try {
     data = JSON.parse(result.stdout);
   } catch (e) {
-    throw new UsageError(`tuicr review list: не JSON: ${messageOf(e)}`);
+    throw new UsageError(`tuicr review list: некорректный JSON: ${messageOf(e)}`);
   }
   if (!Array.isArray(data)) return [];
   return data.filter(
