@@ -11,9 +11,14 @@
  * инструментов.
  */
 
-import type { AgentToolResult, ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import {
+  isToolCallEventType,
+  type AgentToolResult,
+  type ExtensionAPI,
+} from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 
+import { tuicrBypassReason } from "./bash-guard.ts";
 import { runList } from "./listing.ts";
 import { runReply } from "./reply.ts";
 import { Watcher } from "./watcher.ts";
@@ -40,6 +45,13 @@ export default function (pi: ExtensionAPI): void {
   pi.on("session_shutdown", () => {
     watcher?.stop();
     watcher = null;
+  });
+
+  pi.on("tool_call", (event) => {
+    if (isToolCallEventType("bash", event)) {
+      const reason = tuicrBypassReason(event.input.command);
+      if (reason) return { block: true, reason };
+    }
   });
 
   pi.registerTool({
@@ -78,7 +90,7 @@ export default function (pi: ExtensionAPI): void {
       text: Type.String({ description: "Текст ответа" }),
     }),
     promptGuidelines: [
-      "Отвечай на комментарии ревью tuicr только через tuicr_reply; адрес копируй из первой строки блока дельты до « — » как есть.",
+      "Отвечай на комментарии ревью tuicr только через tuicr_reply: адрес копируй из первой строки блока дельты до « — » как есть, текст передавай параметром text. Не вызывай tuicr CLI и review.py через bash и не пиши текст во временный файл — прямые вызовы заблокированы расширением.",
       "Строки после первой в блоке дельты (hunk или «ошибка: …») — продолжение этого комментария, не новые комментарии.",
       "Строка «ошибка: …» в блоке дельты — явный сбой пересборки дифф-контекста, не тихий пропуск: скажи о ней пользователю.",
       "Адрес без метки принимается, только когда в каталоге ровно одно ревью.",
