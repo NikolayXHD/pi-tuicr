@@ -10,6 +10,7 @@ import type { Comment, LiveEntry } from "../src/reviews.ts";
 import type { DiffRevs } from "../src/diff-context.ts";
 import { sessionData, writeSessionFile } from "./helpers.ts";
 
+const HEADER = "tuicr: новые комментарии ревью";
 const SLUG = "owner/repo@main/commits/aaa1111..aaa1111";
 const LABEL = "main/commits/aaa1111..aaa1111";
 const OTHER_SLUG = "owner/repo@main/worktree/bbb2222";
@@ -88,7 +89,7 @@ describe("Watcher", () => {
     const path = await writeSessionFile(dir, "s1.json", sessionData("src/a.py", "1", "new", "вопрос"));
     const scenario = await harness([[{ pid: 1, slug: SLUG, path }]], { contexts: true });
     await scenario.watcher.tick();
-    expect(scenario.frames).toEqual([`[${LABEL}] src/a.py:1 + — вопрос\n    ctx`]);
+    expect(scenario.frames).toEqual([`${HEADER}\n\n[${LABEL}] src/a.py:1 + — вопрос\n    ctx`]);
   });
 
   it("when source unsupported then frame is bare", async () => {
@@ -96,7 +97,7 @@ describe("Watcher", () => {
     const path = await writeSessionFile(dir, "s1.json", sessionData("src/a.py", "1", "new", "вопрос"));
     const scenario = await harness([[{ pid: 1, slug: SLUG, path }]]);
     await scenario.watcher.tick();
-    expect(scenario.frames).toEqual([`[${LABEL}] src/a.py:1 + — вопрос`]);
+    expect(scenario.frames).toEqual([`${HEADER}\n\n[${LABEL}] src/a.py:1 + — вопрос`]);
   });
 
   it("when two reviews have comments then frames are sorted by slug", async () => {
@@ -108,8 +109,8 @@ describe("Watcher", () => {
     const scenario = await harness([[later, earlier]]);
     await scenario.watcher.tick();
     expect(scenario.frames).toEqual([
-      `[${LABEL}] src/a.py:1 + — первый`,
-      `[main/worktree/bbb2222] src/b.py:2 - — второй`,
+      `${HEADER}\n\n[${LABEL}] src/a.py:1 + — первый`,
+      `${HEADER}\n\n[main/worktree/bbb2222] src/b.py:2 - — второй`,
     ]);
   });
 
@@ -124,7 +125,7 @@ describe("Watcher", () => {
       ],
     ]);
     await scenario.watcher.tick();
-    expect(scenario.frames).toEqual([`[${LABEL}] src/a.py:1 + — первый\n[${LABEL}] src/b.py:2 + — второй`]);
+    expect(scenario.frames).toEqual([`${HEADER}\n\n[${LABEL}] src/a.py:1 + — первый\n[${LABEL}] src/b.py:2 + — второй`]);
     expect(scenario.store.updates).toEqual([SLUG]);
   });
 
@@ -162,13 +163,13 @@ describe("Watcher", () => {
       [entryA, entryB],
     ]);
     await scenario.watcher.tick();
-    expect(scenario.frames).toEqual([`[${LABEL}] src/a.py:1 + — первый\n[${LABEL}] src/b.py:2 + — второй`]);
+    expect(scenario.frames).toEqual([`${HEADER}\n\n[${LABEL}] src/a.py:1 + — первый\n[${LABEL}] src/b.py:2 + — второй`]);
     // тик 2: файл B временно не читается, файл A даёт новый комментарий
     await writeFile(pathB, "{broken", "utf8");
     await writeA(true);
     await scenario.watcher.tick();
     expect(scenario.frames).toHaveLength(2);
-    expect(scenario.frames[1]).toBe(`[${LABEL}] src/a.py:1 + — третий`);
+    expect(scenario.frames[1]).toBe(`${HEADER}\n\n[${LABEL}] src/a.py:1 + — третий`);
     // тик 3: B восстановлен — его комментарии уже доставлены, повторной дельты нет
     await writeB();
     await scenario.watcher.tick();
@@ -184,7 +185,7 @@ describe("Watcher", () => {
     ]);
     await scenario.watcher.tick();
     await scenario.watcher.tick();
-    expect(scenario.frames).toEqual([`[${LABEL}] src/a.py:1 + — вопрос`]);
+    expect(scenario.frames).toEqual([`${HEADER}\n\n[${LABEL}] src/a.py:1 + — вопрос`]);
   });
 
   it("when file unreadable then other review keeps working", async () => {
@@ -197,7 +198,7 @@ describe("Watcher", () => {
     const scenario = await harness(Array.from({ length: 12 }, () => [brokenEntry, goodEntry]));
     for (let i = 0; i < 12; i += 1) await scenario.watcher.tick();
     expect(scenario.frames).toHaveLength(2);
-    expect(scenario.frames[0]).toBe(`[${LABEL}] src/a.py:1 + — вопрос`);
+    expect(scenario.frames[0]).toBe(`${HEADER}\n\n[${LABEL}] src/a.py:1 + — вопрос`);
     expect(scenario.frames[1]).toContain("не читается 10 раз подряд");
   });
 

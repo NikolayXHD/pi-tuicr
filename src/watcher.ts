@@ -30,6 +30,9 @@ import { NotifyState, defaultStateDir, type SeenStore } from "./state.ts";
 
 const POLL_INTERVAL_MS = 1000;
 const MAX_CONSECUTIVE_READ_ERRORS = 10;
+/** Заголовки доставляемых сообщений: сообщение называет себя, иначе модель не связывает блок с инструкциями. */
+const DELTA_HEADER = "tuicr: новые комментарии ревью";
+const READ_ERROR_HEADER = "tuicr: ошибка чтения файла ревью";
 
 export interface WatcherOptions {
   cwd: string;
@@ -157,7 +160,7 @@ export class Watcher {
         );
         if (card.readErrors === MAX_CONSECUTIVE_READ_ERRORS && !this.stopped) {
           await this.deliver(
-            `[${reviewLabel(card.slug)}] файл сессии не читается ${card.readErrors} раз подряд: ${messageOf(e)}`,
+            `${READ_ERROR_HEADER}\n\n[${reviewLabel(card.slug)}] файл сессии не читается ${card.readErrors} раз подряд: ${messageOf(e)}`,
           );
         }
         continue;
@@ -182,7 +185,7 @@ export class Watcher {
     if (this.stopped) return;
     let message = formatDelta(added, fresh, contexts, reviewLabel(card.slug));
     if (card.revsError) message += `\n${card.revsError}`;
-    await this.deliver(message);
+    await this.deliver(`${DELTA_HEADER}\n\n${message}`);
     for (const cid of fresh.keys()) card.seen.add(cid);
     this.store.update(card.slug, fresh);
   }
