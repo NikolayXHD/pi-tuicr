@@ -1,0 +1,95 @@
+import { existsSync, readFileSync } from "node:fs";
+import { mkdtemp, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+import { describe, expect, it } from "vitest";
+
+import { NotifyState, notifyKey } from "../src/state.ts";
+import type { Comment } from "../src/reviews.ts";
+
+async function tempDir(): Promise<string> {
+  return mkdtemp(join(tmpdir(), "tuicr-state-"));
+}
+
+function comment(id: string): Comment {
+  return {
+    id,
+    path: "src/a.py",
+    line: "1",
+    side: "new",
+    author: "user",
+    content: `текст ${id}`,
+    createdAt: "2026-01-01T00:00:00Z",
+  };
+}
+
+describe("notifyKey", () => {
+  it("when cwd and target are fixed then key is stable 16-hex", () => {
+    const key = notifyKey("/tmp", "sess");
+    expect(key).toMatch(/^[0-9a-f]{16}$/);
+    expect(notifyKey("/tmp", "sess")).toBe(key);
+  });
+
+  it("when target differs then key differs", () => {
+    expect(notifyKey("/tmp", "sess-a")).not.toBe(notifyKey("/tmp", "sess-b"));
+  });
+
+  it("when cwd does not exist yet then key still derives from its path", () => {
+    expect(notifyKey("/nonexistent/dir", "sess")).toMatch(/^[0-9a-f]{16}$/);
+  });
+});
+
+describe("NotifyState", () => {
+  it("when snapshot was stored under the same key then it is known after restart", async () => {
+    const base = await tempDir();
+    const stateDir = join(base, "state");
+    const first = new NotifyState(stateDir, base, "sess");
+    first.update("main/commits/a..b", new Map([["c1", comment("c1")]]));
+    const second = new NotifyState(stateDir, base, "sess");
+    expect([...second.seen("main/commits/a..b")]).toEqual(["c1"]);
+  });
+
+  it("when slug was never seen then seen set is empty", async () => {
+    const state = new NotifyState(await tempDir(), "/tmp", "sess");
+    expect(state.seen("whatever")).toEqual(new Set());
+  });
+
+  it("when snapshot is broken then baseline is empty and warning is logged", async () => {
+    const base = await tempDir();
+    const state = new NotifyState(base, "/tmp", "sess");
+    state.update("slug", new Map([["c1", comment("c1")]]));
+    await writeFile(join(base, `${notifyKey("/tmp", "sess")}.json`), "{broken", "utf8");
+    const warnings: string[] = [];
+    const second = new NotifyState(base, "/tmp", "sess", (m) => warnings.push(m));
+    expect(second.seen("slug")).toEqual(new Set());
+    expect(warnings.join("\n")).toContain("не прочитано");
+  });
+
+  it("when snapshot is not an object then baseline is empty without warning", async () => {
+    const base = await tempDir();
+    await writeFile(join(base, `${notifyKey("/tmp", "sess")}.json`), "[1, 2]", "utf8");
+    const warnings: string[] = [];
+    const state = new NotifyState(base, "/tmp", "sess", (m) => warnings.push(m));
+    expect(state.seen("slug")).toEqual(new Set());
+    expect(warnings).toEqual([]);
+  });
+
+  it("when update stores snapshot then comments are kept verbatim", async () => {
+    const base = await tempDir();
+    const state = new NotifyState(base, "/tmp", "sess");
+    state.update("slug", new Map([["c1", comment("c1")]]));
+    const raw = JSON.parse(
+      readFileSync(join(base, `${notifyKey("/tmp", "sess")}.json`), "utf8"),
+    );
+    expect(raw.slug.c1).toEqual(comment("c1"));
+  });
+
+  it("when state directory does not exist then update creates it", async () => {
+    const base = await tempDir();
+    const stateDir = join(base, "nested", "state");
+    const state = new NotifyState(stateDir, "/tmp", "sess");
+    state.update("slug", new Map([["c1", comment("c1")]]));
+    expect(existsSync(join(stateDir, `${notifyKey("/tmp", "sess")}.json`))).toBe(true);
+  });
+});
