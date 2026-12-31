@@ -83,20 +83,27 @@ export default function (pi: ExtensionAPI): void {
       "Строка «ошибка: …» в блоке дельты — явный сбой пересборки дифф-контекста, не тихий пропуск: скажи о ней пользователю.",
       "Адрес без метки принимается, только когда в каталоге ровно одно ревью.",
       "Оформление реплик: изложение должно быть внятным, тезисы на отдельных абзацах.",
-      "Диалог по ревью не должен выплёскиваться в чат pi ни в каком виде: всё, что касается ответа на комментарий ревью, пишется в ответный комментарий и больше никуда.",
+      "Диалог по ревью уже отображается в чате pi: входящие комментарии приходят сообщениями наблюдателя, а результат tuicr_reply показывает твой ответ в ревью. Не добавляй к ответу пояснительную прозу и не пересказывай переписку по ревью отдельными сообщениями.",
       "Протокол правок по ревью: предложи решение, получи одобрение пользователя, вноси правки.",
     ],
     async execute(_toolCallId, params, signal, _onUpdate, ctx) {
       try {
         const result = await runReply(params.address, params.text, ctx.cwd, signal);
-        const parts = [result.stdout.trim(), result.stderr].filter(Boolean);
+        if (result.code !== 0) {
+          const detail = [result.stderr, `tuicr review add: код ${result.code}`]
+            .filter(Boolean)
+            .join("\n");
+          return {
+            content: [{ type: "text", text: detail }],
+            details: { code: result.code },
+            isError: true,
+          };
+        }
+        const stdout = result.stdout.trim();
         const text =
-          parts.length > 0 ? parts.join("\n") : `tuicr review add: код ${result.code}`;
-        return {
-          content: [{ type: "text", text }],
-          details: { code: result.code },
-          isError: result.code !== 0,
-        };
+          `Отправлено в ревью ${params.address}\n\n${params.text}` +
+          (stdout ? `\n\n${stdout}` : "");
+        return { content: [{ type: "text", text }], details: { code: 0 } };
       } catch (e) {
         return errorResult(e);
       }
