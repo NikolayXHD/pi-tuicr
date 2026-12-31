@@ -54,7 +54,14 @@ export class NotifyState implements SeenStore {
   /** Комментарии этого ревью, доставленные до нас (по прошлым запускам). */
   seen(slug: string): Set<string> {
     const stored = this.data[slug];
-    return stored ? new Set(Object.keys(stored)) : new Set();
+    if (
+      stored === null ||
+      typeof stored !== "object" ||
+      Array.isArray(stored)
+    ) {
+      return new Set();
+    }
+    return new Set(Object.keys(stored));
   }
 
   /** Запомнить слепок ревью после успешной отправки дельты. */
@@ -72,6 +79,7 @@ export class NotifyState implements SeenStore {
     } catch {
       return {};
     }
+    if (!raw.trim()) return {};
     let data: unknown;
     try {
       data = JSON.parse(raw);

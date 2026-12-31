@@ -23,7 +23,7 @@ import {
 } from "./reviews.ts";
 import { buildContexts, sessionRevs } from "./diff-context.ts";
 import { formatListing } from "./format.ts";
-import { reviewList, resolveReplySlug } from "./reply.ts";
+import { reviewList, resolveReplySlug, type TuicrRunner } from "./reply.ts";
 
 type ReadingKey = [number, number, number, string];
 
@@ -69,18 +69,25 @@ export async function listingFor(
   return error ? `${listing}\n${error}` : listing;
 }
 
+export interface RunListOptions {
+  paths?: TuicrPaths;
+  log?: (message: string) => void;
+  runner?: TuicrRunner;
+}
+
 /**
  * Комментарии живых ревью каталога, каждое со своей меткой; живых нет —
  * список самого свежего ревью.
  */
 export async function runList(
   cwd: string,
-  paths: TuicrPaths = defaultTuicrPaths,
-  log: (message: string) => void = () => {},
+  options: RunListOptions = {},
 ): Promise<string> {
+  const paths = options.paths ?? defaultTuicrPaths;
+  const log = options.log ?? (() => {});
   const live = await liveSessions(cwd, paths);
   if (live.length === 0) {
-    const slug = resolveReplySlug(await reviewList());
+    const slug = resolveReplySlug(await reviewList(cwd, options.runner));
     const path = await sessionPathForSlug(slug, paths);
     if (path === null) {
       throw new UsageError(`индекс не даёт файл сессии для '${slug}'`);

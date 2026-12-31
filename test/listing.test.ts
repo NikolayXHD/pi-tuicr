@@ -4,7 +4,8 @@ import { join } from "node:path";
 
 import { describe, expect, it } from "vitest";
 
-import { listingFor } from "../src/listing.ts";
+import { listingFor, runList } from "../src/listing.ts";
+import type { TuicrRunner } from "../src/reply.ts";
 import type { LiveEntry, TuicrPaths } from "../src/reviews.ts";
 import { writeSessionFile } from "./helpers.ts";
 
@@ -117,5 +118,57 @@ describe("listingFor", () => {
     expect(out).toContain(`ревью [${LABEL}]: 2 комментария`);
     expect(out).toContain("c1");
     expect(out).toContain("c2");
+  });
+});
+describe("runList", () => {
+  it("when live reviews exist then the listing carries their labels", async () => {
+    const { dir, paths } = await tempPaths();
+    const sessionPath = await writeSessionFile(dir, "s.json", {
+      repo_path: dir,
+      diff_source: "pristine",
+      files: { "src/a.py": { line_comments: { "1": [comment("c1", "src/a.py", "1", "01")] } } },
+    });
+    await writeFile(
+      paths.activeSessions,
+      JSON.stringify({ sessions: [{ pid: process.pid, slug: SLUG, path: sessionPath }] }),
+      "utf8",
+    );
+    const out = await runList(dir, { paths });
+    expect(out).toContain(`ревью [${LABEL}]: 1 комментарий`);
+    expect(out).toContain("c1");
+  });
+
+  it("when no live reviews then the freshest review from the index is listed", async () => {
+    const { dir, paths } = await tempPaths();
+    const sessionPath = await writeSessionFile(dir, "s.json", {
+      repo_path: "/repo",
+      diff_source: "pristine",
+      files: { "src/a.py": { line_comments: { "1": [comment("c1", "src/a.py", "1", "01")] } } },
+    });
+    await writeFile(
+      join(dir, "index.json"),
+      JSON.stringify({ entries: { [SLUG]: [{ path: sessionPath, updated_at: "2026-01-01T00:00:00Z" }] } }),
+      "utf8",
+    );
+    const runner: TuicrRunner = async () => ({
+      code: 0,
+      stdout: JSON.stringify([{ slug: SLUG, active: true }]),
+      stderr: "",
+    });
+    const out = await runList("/cwd", { paths, runner });
+    expect(out).toContain(`ревью [${LABEL}]: 1 комментарий`);
+    expect(out).toContain("c1");
+  });
+
+  it("when index does not give a session file then error is usage", async () => {
+    const { paths } = await tempPaths();
+    const runner: TuicrRunner = async () => ({
+      code: 0,
+      stdout: JSON.stringify([{ slug: SLUG, active: true }]),
+      stderr: "",
+    });
+    await expect(runList("/cwd", { paths, runner })).rejects.toThrow(
+      "индекс не даёт файл сессии",
+    );
   });
 });

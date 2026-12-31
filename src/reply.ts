@@ -29,11 +29,47 @@ export interface Address extends Anchor {
   label: string | null;
 }
 
-export interface ReplyResult {
+/** Результат вызова tuicr CLI. */
+export interface TuicrProcResult {
   code: number;
   stdout: string;
   stderr: string;
 }
+
+/**
+ * Точка инъекции для тестов: вызов tuicr CLI в cwd сессии (не процесса
+ * pi — при resume каталоги могут расходиться).
+ */
+export type TuicrRunner = (
+  argv: string[],
+  cwd: string,
+  signal: AbortSignal | undefined,
+) => Promise<TuicrProcResult>;
+
+const defaultRunner: TuicrRunner = async (argv, cwd, signal) => {
+  const program = argv[0];
+  if (program === undefined) throw new UsageError("пустой argv tuicr");
+  try {
+    const proc = await execFileAsync(program, argv.slice(1), {
+      cwd,
+      signal,
+      maxBuffer: TUICR_MAX_BUFFER,
+      encoding: "utf8",
+    });
+    return { code: 0, stdout: proc.stdout, stderr: proc.stderr };
+  } catch (e) {
+    if (signal?.aborted) throw e;
+    const err = e as { code?: unknown; stdout?: string; stderr?: string };
+    if (typeof err.code !== "number") {
+      throw new UsageError(`не удалось запустить ${program}: ${messageOf(e)}`);
+    }
+    return {
+      code: err.code,
+      stdout: err.stdout ?? "",
+      stderr: String(err.stderr ?? "").trim(),
+    };
+  }
+};
 
 /**
  * Разбор адреса дельты: '[метка] якорь' либо просто якорь.
@@ -96,7 +132,7 @@ export function resolveReplySlug(
     );
   }
   const latest = data.reduce((best, e) =>
-    String(e.updated_at ?? "") >= String(best.updated_at ?? "") ? e : best,
+    String(e.updated_at ?? "") > String(best.updated_at ?? "") ? e : best,
   );
   return latest.slug;
 }
@@ -118,62 +154,44 @@ export function replyArgv(
 }
 
 /** Сессии каталога из `tuicr review list`. */
-export async function reviewList(): Promise<ReviewListEntry[]> {
-  let stdout: string;
-  try {
-    stdout = (
-      await execFileAsync("tuicr", ["review", "list"], {
-        maxBuffer: TUICR_MAX_BUFFER,
-        encoding: "utf8",
-      })
-    ).stdout;
-  } catch (e) {
-    throw tuicrFailure("tuicr review list", e);
+export async function reviewList(
+  cwd: string,
+  runner: TuicrRunner = defaultRunner,
+): Promise<ReviewListEntry[]> {
+  const result = await runner(["tuicr", "review", "list"], cwd, undefined);
+  if (result.code !== 0) {
+    throw new UsageError(
+      `tuicr review list завершился с кодом ${result.code}` +
+        (result.stderr ? `: ${result.stderr}` : ""),
+    );
   }
   let data: unknown;
   try {
-    data = JSON.parse(stdout);
+    data = JSON.parse(result.stdout);
   } catch (e) {
     throw new UsageError(`tuicr review list: не JSON: ${messageOf(e)}`);
   }
   if (!Array.isArray(data)) return [];
   return data.filter(
     (e): e is ReviewListEntry =>
-      e !== null && typeof e === "object" && typeof (e as { slug?: unknown }).slug === "string",
+      e !== null &&
+      typeof e === "object" &&
+      typeof (e as { slug?: unknown }).slug === "string",
   );
 }
 
 /** Одна реплика в ревью по адресу (с меткой или без неё). */
-export async function runReply(address: string, text: string): Promise<ReplyResult> {
+export async function runReply(
+  address: string,
+  text: string,
+  cwd: string,
+  signal: AbortSignal | undefined = undefined,
+  runner: TuicrRunner = defaultRunner,
+): Promise<TuicrProcResult> {
   const { label, path, line, side } = parseAddress(address);
-  const slug = resolveReplySlug(await reviewList(), label);
+  const slug = resolveReplySlug(await reviewList(cwd, runner), label);
   const argv = replyArgv(slug, path, line, side, text);
-  try {
-    const proc = await execFileAsync("tuicr", argv, {
-      maxBuffer: TUICR_MAX_BUFFER,
-      encoding: "utf8",
-    });
-    return { code: 0, stdout: proc.stdout, stderr: proc.stderr };
-  } catch (e) {
-    const err = e as { code?: unknown; stdout?: string; stderr?: string };
-    if (typeof err.code !== "number") throw new UsageError(messageOf(e));
-    return {
-      code: err.code,
-      stdout: err.stdout ?? "",
-      stderr: (err.stderr ?? "").trim(),
-    };
-  }
-}
-
-function tuicrFailure(what: string, e: unknown): UsageError {
-  const err = e as { code?: unknown; stderr?: string; message?: string };
-  if (typeof err.code === "number") {
-    const stderr = String(err.stderr ?? "").trim();
-    return new UsageError(
-      `${what} завершился с кодом ${err.code}` + (stderr ? `: ${stderr}` : ""),
-    );
-  }
-  return new UsageError(`не удалось запустить ${what}: ${messageOf(e)}`);
+  return runner(argv, cwd, signal);
 }
 
 function messageOf(e: unknown): string {

@@ -242,7 +242,7 @@ export async function sessionPathForSlug(
   const newest = candidates.reduce((best, e) => {
     const a = asRecord(e)?.["updated_at"];
     const b = asRecord(best)?.["updated_at"];
-    return String(a ?? "") >= String(b ?? "") ? e : best;
+    return String(a ?? "") > String(b ?? "") ? e : best;
   });
   const path = asRecord(newest)!["path"] as string;
   return path.startsWith("/") ? path : join(paths.revDir, path);

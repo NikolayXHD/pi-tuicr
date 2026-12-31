@@ -60,9 +60,9 @@ interface WatchedReview {
 export class Watcher {
   private readonly cwd: string;
   private readonly paths: TuicrPaths;
+  private readonly log: (message: string) => void;
   private readonly store: SeenStore;
   private readonly deliver: (text: string) => void | Promise<void>;
-  private readonly log: (message: string) => void;
   private readonly pollIntervalMs: number;
   private readonly listLiveSessions: (cwd: string, paths: TuicrPaths) => Promise<LiveEntry[]>;
   private readonly buildContexts: (
@@ -72,40 +72,52 @@ export class Watcher {
   private readonly cards = new Map<string, WatchedReview>();
   private timer: NodeJS.Timeout | null = null;
   private stopped = false;
+  private running = false;
+  private ticking = false;
 
   constructor(options: WatcherOptions) {
     this.cwd = options.cwd;
     this.paths = options.paths ?? defaultTuicrPaths;
+    this.log = options.log ?? (() => {});
     this.store =
       options.store ??
-      new NotifyState(defaultStateDir, this.cwd, options.sessionId);
+      new NotifyState(defaultStateDir, this.cwd, options.sessionId, (message) =>
+        this.log(message),
+      );
     this.deliver = options.deliver;
-    this.log = options.log ?? (() => {});
     this.pollIntervalMs = options.pollIntervalMs ?? POLL_INTERVAL_MS;
     this.listLiveSessions = options.listLiveSessions ?? liveSessions;
     this.buildContexts = options.buildContexts ?? buildRealContexts;
   }
 
   start(): void {
-    if (this.timer !== null) return;
+    if (this.running) return;
+    this.running = true;
     this.stopped = false;
-    void this.tick();
-    this.timer = setInterval(() => {
-      void this.tick();
-    }, this.pollIntervalMs);
+    void this.loop();
   }
 
   stop(): void {
     this.stopped = true;
+    this.running = false;
     if (this.timer !== null) {
-      clearInterval(this.timer);
+      clearTimeout(this.timer);
       this.timer = null;
+    }
+  }
+
+  /** Следующий тик — после завершения текущего (семантика Python-цикла). */
+  private async loop(): Promise<void> {
+    await this.tick();
+    if (!this.stopped) {
+      this.timer = setTimeout(() => void this.loop(), this.pollIntervalMs);
     }
   }
 
   /** Один цикл наблюдения; публичный метод — им управляют тесты. */
   async tick(): Promise<void> {
-    if (this.stopped) return;
+    if (this.stopped || this.ticking) return;
+    this.ticking = true;
     try {
       const sessions = await this.listLiveSessions(this.cwd, this.paths);
       const grouped = entriesBySlug(sessions);
@@ -124,6 +136,8 @@ export class Watcher {
       }
     } catch (e) {
       this.log(`наблюдение: ошибка цикла — ${messageOf(e)}`);
+    } finally {
+      this.ticking = false;
     }
   }
 
@@ -141,7 +155,7 @@ export class Watcher {
         this.log(
           `ревью ${card.slug}: файл ${entry.path} не читается (${card.readErrors}): ${messageOf(e)}`,
         );
-        if (card.readErrors === MAX_CONSECUTIVE_READ_ERRORS) {
+        if (card.readErrors === MAX_CONSECUTIVE_READ_ERRORS && !this.stopped) {
           await this.deliver(
             `[${reviewLabel(card.slug)}] файл сессии не читается ${card.readErrors} раз подряд: ${messageOf(e)}`,
           );
@@ -165,10 +179,11 @@ export class Watcher {
       card.revs,
       added.map((cid) => fresh.get(cid)!),
     );
+    if (this.stopped) return;
     let message = formatDelta(added, fresh, contexts, reviewLabel(card.slug));
     if (card.revsError) message += `\n${card.revsError}`;
     await this.deliver(message);
-    card.seen = new Set(fresh.keys());
+    for (const cid of fresh.keys()) card.seen.add(cid);
     this.store.update(card.slug, fresh);
   }
 }

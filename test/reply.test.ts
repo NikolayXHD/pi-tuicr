@@ -5,7 +5,10 @@ import {
   parseAnchor,
   replyArgv,
   resolveReplySlug,
+  reviewList,
+  runReply,
   type ReviewListEntry,
+  type TuicrRunner,
 } from "../src/reply.ts";
 import { UsageError } from "../src/reviews.ts";
 
@@ -118,5 +121,85 @@ describe("resolveReplySlug", () => {
         "main/commits/aaa1111..aaa1111",
       ),
     ).toThrow("метка ревью не уникальна");
+  });
+
+  it("when updated_at is equal then first slug wins", () => {
+    expect(
+      resolveReplySlug([
+        entry(LOCAL_A, { updated_at: "2026-01-01T00:00:00Z" }),
+        entry(LOCAL_B, { updated_at: "2026-01-01T00:00:00Z" }),
+      ]),
+    ).toBe(LOCAL_A);
+  });
+});
+
+describe("reviewList", () => {
+  it("when runner is called then it receives the session cwd", async () => {
+    const calls: [string[], string][] = [];
+    const runner: TuicrRunner = async (argv, cwd) => {
+      calls.push([argv, cwd]);
+      return { code: 0, stdout: "[]", stderr: "" };
+    };
+    await reviewList("/session/cwd", runner);
+    expect(calls).toEqual([[["tuicr", "review", "list"], "/session/cwd"]]);
+  });
+
+  it("when exit code is nonzero then error carries it", async () => {
+    const runner: TuicrRunner = async () => ({ code: 2, stdout: "", stderr: "boom" });
+    await expect(reviewList("/cwd", runner)).rejects.toThrow(
+      "tuicr review list завершился с кодом 2: boom",
+    );
+  });
+
+  it("when stdout is not JSON then error is usage", async () => {
+    const runner: TuicrRunner = async () => ({ code: 0, stdout: "{broken", stderr: "" });
+    await expect(reviewList("/cwd", runner)).rejects.toThrow("не JSON");
+  });
+});
+
+describe("runReply", () => {
+  const activeList = JSON.stringify([{ slug: LOCAL_A, active: true }]);
+
+  function runnerSequence(
+    resultBySubcommand: Record<string, { code: number; stdout?: string; stderr?: string }>,
+  ): TuicrRunner & { calls: [string[], string, AbortSignal | undefined][] } {
+    const calls: [string[], string, AbortSignal | undefined][] = [];
+    const runner: TuicrRunner = async (argv, cwd, signal) => {
+      calls.push([argv, cwd, signal]);
+      const answer = resultBySubcommand[argv[2] ?? ""] ?? { code: 0 };
+      return { code: answer.code, stdout: answer.stdout ?? "", stderr: answer.stderr ?? "" };
+    };
+    return Object.assign(runner, { calls });
+  }
+
+  it("when reply is sent then runner receives session cwd and signal", async () => {
+    const controller = new AbortController();
+    const runner = runnerSequence({
+      list: { code: 0, stdout: activeList },
+      add: { code: 0, stdout: "ok" },
+    });
+    const result = await runReply(
+      "[main/commits/aaa1111..aaa1111] src/a.py:12 +",
+      "текст",
+      "/session/cwd",
+      controller.signal,
+      runner,
+    );
+    expect(result.code).toBe(0);
+    expect(runner.calls.map((call) => call[0][2])).toEqual(["list", "add"]);
+    for (const call of runner.calls) {
+      expect(call[1]).toBe("/session/cwd");
+    }
+    expect(runner.calls[1]![2]).toBe(controller.signal);
+  });
+
+  it("when tuicr returns nonzero code then result carries it", async () => {
+    const runner = runnerSequence({
+      list: { code: 0, stdout: activeList },
+      add: { code: 1, stderr: "ревью не найдено" },
+    });
+    const result = await runReply("review", "текст", "/cwd", undefined, runner);
+    expect(result.code).toBe(1);
+    expect(result.stderr).toBe("ревью не найдено");
   });
 });

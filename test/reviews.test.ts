@@ -15,6 +15,7 @@ import {
   sessionPathForSlug,
   defaultTuicrPaths,
   type TuicrPaths,
+  type TuicrSession,
 } from "../src/reviews.ts";
 import { fileSession, lineSession, makeLineComment, reviewSession, writeSessionFile } from "./helpers.ts";
 
@@ -45,13 +46,13 @@ function expectedComment(overrides: Record<string, unknown> = {}): Record<string
 
 describe("extractComments", () => {
   it("when comment has anchor form then snapshot records it", () => {
-    const cases: [Record<string, unknown>, Record<string, unknown>][] = [
+    const cases: [TuicrSession, Record<string, unknown>][] = [
       [lineSession(), expectedComment({ path: "src/a.py", line: "12" })],
       [fileSession(), expectedComment({ path: "src/a.py" })],
       [reviewSession(), expectedComment()],
     ];
     for (const [data, expected] of cases) {
-      const comments = extractComments(data as never);
+      const comments = extractComments(data);
       expect(comments.size).toBe(1);
       expect(comments.get("c1")).toEqual(expected);
     }
@@ -59,31 +60,31 @@ describe("extractComments", () => {
 
   it("when comment is from agent then snapshot excludes it", () => {
     const data = lineSession("src/a.py", "12", makeLineComment("c1", "pi"));
-    expect(extractComments(data as never).size).toBe(0);
+    expect(extractComments(data).size).toBe(0);
   });
 
   it("when comment has no id then snapshot excludes it", () => {
     const comment = makeLineComment();
     delete comment["id"];
-    expect(extractComments(lineSession("src/a.py", "12", comment) as never).size).toBe(0);
+    expect(extractComments(lineSession("src/a.py", "12", comment)).size).toBe(0);
   });
 
   it("when comment has no author then snapshot uses question mark", () => {
     const comment = makeLineComment();
     delete comment["author"];
-    const comments = extractComments(lineSession("src/a.py", "12", comment) as never);
+    const comments = extractComments(lineSession("src/a.py", "12", comment));
     expect(comments.get("c1")?.author).toBe("?");
   });
 
   it("when comment has no content then snapshot uses empty string", () => {
     const comment = makeLineComment();
     delete comment["content"];
-    const comments = extractComments(lineSession("src/a.py", "12", comment) as never);
+    const comments = extractComments(lineSession("src/a.py", "12", comment));
     expect(comments.get("c1")?.content).toBe("");
   });
 
   it("when session has no files then snapshot is empty", () => {
-    expect(extractComments({} as never).size).toBe(0);
+    expect(extractComments({}).size).toBe(0);
   });
 
   it("when file comments is dict instead of list then no crash", () => {
@@ -95,7 +96,7 @@ describe("extractComments", () => {
         },
       },
     };
-    expect(extractComments(data as never).size).toBe(0);
+    expect(extractComments(data).size).toBe(0);
   });
 
   it("when extracting for delta then pi comments are excluded", () => {
@@ -111,8 +112,8 @@ describe("extractComments", () => {
         },
       },
     };
-    expect([...extractComments(data as never).keys()]).toEqual(["c1"]);
-    expect([...extractComments(data as never, true).keys()]).toEqual(["c1", "c2"]);
+    expect([...extractComments(data).keys()]).toEqual(["c1"]);
+    expect([...extractComments(data, true).keys()]).toEqual(["c1", "c2"]);
   });
 });
 
@@ -226,6 +227,23 @@ describe("sessionPathForSlug", () => {
   it("when index is missing then path is null", async () => {
     const { paths } = await tempPaths();
     expect(await sessionPathForSlug("s@l", paths)).toBeNull();
+  });
+
+  it("when updated_at is equal then the first candidate wins", async () => {
+    const { dir, paths } = await tempPaths();
+    await writeFile(
+      join(dir, "index.json"),
+      JSON.stringify({
+        entries: {
+          "s@l": [
+            { path: "sessions/first.json", updated_at: "2026-01-01T00:00:00Z" },
+            { path: "sessions/second.json", updated_at: "2026-01-01T00:00:00Z" },
+          ],
+        },
+      }),
+      "utf8",
+    );
+    expect(await sessionPathForSlug("s@l", paths)).toBe(join(dir, "sessions/first.json"));
   });
 });
 

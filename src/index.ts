@@ -54,7 +54,9 @@ export default function (pi: ExtensionAPI): void {
     async execute(_toolCallId, _params, _signal, _onUpdate, ctx) {
       try {
         const warnings: string[] = [];
-        const text = await runList(ctx.cwd, undefined, (message) => warnings.push(message));
+        const text = await runList(ctx.cwd, {
+          log: (message) => warnings.push(message),
+        });
         const body = warnings.length > 0 ? `${text}\n\n${warnings.join("\n")}` : text;
         return { content: [{ type: "text", text: body }], details: {} };
       } catch (e) {
@@ -77,12 +79,16 @@ export default function (pi: ExtensionAPI): void {
     }),
     promptGuidelines: [
       "Отвечай на комментарии ревью tuicr только через tuicr_reply; адрес копируй из первой строки блока дельты до « — » как есть.",
+      "Строки после первой в блоке дельты (hunk или «ошибка: …») — продолжение этого комментария, не новые комментарии.",
+      "Строка «ошибка: …» в блоке дельты — явный сбой пересборки дифф-контекста, не тихий пропуск: скажи о ней пользователю.",
+      "Адрес без метки принимается, только когда в каталоге ровно одно ревью.",
+      "Оформление реплик: изложение должно быть внятным, тезисы на отдельных абзацах.",
       "Диалог по ревью не должен выплёскиваться в чат pi ни в каком виде: всё, что касается ответа на комментарий ревью, пишется в ответный комментарий и больше никуда.",
       "Протокол правок по ревью: предложи решение, получи одобрение пользователя, вноси правки.",
     ],
-    async execute(_toolCallId, params, _signal, _onUpdate, _ctx) {
+    async execute(_toolCallId, params, signal, _onUpdate, ctx) {
       try {
-        const result = await runReply(params.address, params.text);
+        const result = await runReply(params.address, params.text, ctx.cwd, signal);
         const parts = [result.stdout.trim(), result.stderr].filter(Boolean);
         const text =
           parts.length > 0 ? parts.join("\n") : `tuicr review add: код ${result.code}`;

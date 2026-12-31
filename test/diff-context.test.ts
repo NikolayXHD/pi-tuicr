@@ -35,7 +35,7 @@ describe("diffRevs", () => {
   it("when single commit then revs are that commit", async () => {
     const dir = await tempDir();
     const { repo, second } = await fixtureRepo(dir);
-    const revs = diffRevs(rangeSession(repo, second) as TuicrSession);
+    const revs = diffRevs(rangeSession(repo, second));
     expect(revs).toEqual({ repoPath: repo, baseCommit: second, headCommit: second });
   });
 
@@ -45,7 +45,7 @@ describe("diffRevs", () => {
       diff_source: "commit_range",
       base_commit: "b",
       commit_range: ["a", "b"],
-    } as TuicrSession);
+    });
     expect(revs).toEqual({ repoPath: "/r", baseCommit: "a", headCommit: "b" });
   });
 
@@ -65,16 +65,16 @@ describe("diffRevs", () => {
     (_name, source) => {
       const data: Record<string, unknown> = { repo_path: "/r" };
       if (source !== null) data["diff_source"] = source;
-      expect(diffRevs(data as TuicrSession)).toBeNull();
+      expect(diffRevs(data)).toBeNull();
     },
   );
 
   it("when source is unknown then revs raise", () => {
     expect(() =>
-      diffRevs({ repo_path: "/r", diff_source: "telepathy" } as TuicrSession),
+      diffRevs({ repo_path: "/r", diff_source: "telepathy" }),
     ).toThrow(DiffContextError);
     expect(() =>
-      diffRevs({ repo_path: "/r", diff_source: "telepathy" } as TuicrSession),
+      diffRevs({ repo_path: "/r", diff_source: "telepathy" }),
     ).toThrow("непонятный источник");
   });
 
@@ -88,7 +88,7 @@ describe("diffRevs", () => {
           diff_source: "commit_range",
           base_commit: "a",
           commit_range: rangeValue,
-        } as TuicrSession),
+        }),
       ).toThrow("commit_range");
     },
   );
@@ -100,8 +100,12 @@ describe("diffRevs", () => {
         diff_source: "commit_range",
         base_commit: "a",
         commit_range: ["a", "b"],
-      } as TuicrSession),
+      }),
     ).toThrow("base_commit");
+  });
+
+  it("when diff_source is explicitly null then working_tree default applies", () => {
+    expect(diffRevs({ repo_path: "/r", diff_source: null })).toBeNull();
   });
 
   it("when repo path missing then revs raise", () => {
@@ -110,7 +114,7 @@ describe("diffRevs", () => {
         diff_source: "commit_range",
         base_commit: "a",
         commit_range: ["a"],
-      } as TuicrSession),
+      }),
     ).toThrow("repo_path");
   });
 
@@ -118,7 +122,7 @@ describe("diffRevs", () => {
     const result = await sessionRevs({
       diff_source: "pr",
       commit_range: ["a"],
-    } as TuicrSession);
+    });
     expect(result).toEqual({
       revs: null,
       error: "ошибка: непонятный источник диффа: 'pr'",
@@ -189,7 +193,7 @@ describe("hunkFor", () => {
   it.each(anchorCases)("when anchor covers $name line then hunk marks it", async ({ name, line, side, expected }) => {
     const dir = await tempDir();
     const { repo, second } = await fixtureRepo(dir);
-    const revs = diffRevs(rangeSession(repo, second, "src/a.py", line, side) as TuicrSession)!;
+    const revs = diffRevs(rangeSession(repo, second, "src/a.py", line, side))!;
     expect(await hunkFor(revs, "src/a.py", line, side)).toEqual(expected);
   });
 
@@ -199,7 +203,7 @@ describe("hunkFor", () => {
     await commitFile(repo, "base.txt", ["x"], "one");
     const lines = Array.from({ length: 40 }, (_, i) => `b${i + 1}`);
     const c2 = await commitFile(repo, "big.txt", lines, "two");
-    const revs = diffRevs(rangeSession(repo, c2, "big.txt", "20") as TuicrSession)!;
+    const revs = diffRevs(rangeSession(repo, c2, "big.txt", "20"))!;
     const block = await hunkFor(revs, "big.txt", "20", "new");
     const expected = [
       "    @@ -0,0 +1,40 @@",
@@ -215,14 +219,14 @@ describe("hunkFor", () => {
   it("when anchor line outside hunk then error", async () => {
     const dir = await tempDir();
     const { repo, second } = await fixtureRepo(dir);
-    const revs = diffRevs(rangeSession(repo, second, "src/a.py", "1") as TuicrSession)!;
+    const revs = diffRevs(rangeSession(repo, second, "src/a.py", "1"))!;
     await expect(hunkFor(revs, "src/a.py", "1", "new")).rejects.toThrow("строка 1 не найдена");
   });
 
   it("when file not in diff then error", async () => {
     const dir = await tempDir();
     const { repo, second } = await fixtureRepo(dir);
-    const revs = diffRevs(rangeSession(repo, second, "other.py") as TuicrSession)!;
+    const revs = diffRevs(rangeSession(repo, second, "other.py"))!;
     await expect(hunkFor(revs, "other.py", "1", "new")).rejects.toThrow("не содержит hunk");
   });
 
@@ -230,7 +234,7 @@ describe("hunkFor", () => {
     const dir = await tempDir();
     const repo = await makeRepo(dir);
     const c1 = await commitFile(repo, "a.txt", ["a1", "a2", "a3"], "root");
-    const revs = diffRevs(rangeSession(repo, c1, "a.txt", "2") as TuicrSession)!;
+    const revs = diffRevs(rangeSession(repo, c1, "a.txt", "2"))!;
     expect(await hunkFor(revs, "a.txt", "2", "new")).toEqual([
       "    @@ -0,0 +1,3 @@",
       "    +a1",
@@ -244,7 +248,7 @@ describe("hunkFor", () => {
     const repo = await makeRepo(dir);
     const c1 = await commitFile(repo, "a.txt", ["a1"], "subject line\n\nbody line");
     const path = `Commit Message (${c1.slice(0, 7)})`;
-    const revs = diffRevs(rangeSession(repo, c1, path, "3") as TuicrSession)!;
+    const revs = diffRevs(rangeSession(repo, c1, path, "3"))!;
     expect(await hunkFor(revs, path, "3", "new")).toEqual([
       "     subject line",
       "     ",
@@ -252,12 +256,21 @@ describe("hunkFor", () => {
     ]);
   });
 
+  it("when commit message is empty then error says line not found", async () => {
+    const dir = await tempDir();
+    const repo = await makeRepo(dir);
+    const c1 = await commitFile(repo, "a.txt", ["a1"], "");
+    const path = `Commit Message (${c1.slice(0, 7)})`;
+    const revs = diffRevs(rangeSession(repo, c1, path, "1"))!;
+    await expect(hunkFor(revs, path, "1", "new")).rejects.toThrow("не найдена в сообщении");
+  });
+
   it("when commit message line missing then error", async () => {
     const dir = await tempDir();
     const repo = await makeRepo(dir);
     const c1 = await commitFile(repo, "a.txt", ["a1"], "subject");
     const path = `Commit Message (${c1.slice(0, 7)})`;
-    const revs = diffRevs(rangeSession(repo, c1, path, "9") as TuicrSession)!;
+    const revs = diffRevs(rangeSession(repo, c1, path, "9"))!;
     await expect(hunkFor(revs, path, "9", "new")).rejects.toThrow("не найдена в сообщении");
   });
 
@@ -266,7 +279,7 @@ describe("hunkFor", () => {
     const repo = await makeRepo(dir);
     await commitFile(repo, "b.bin", [Buffer.from("\x00one")], "one");
     const c2 = await commitFile(repo, "b.bin", [Buffer.from("\x00two")], "two");
-    const revs = diffRevs(rangeSession(repo, c2, "b.bin") as TuicrSession)!;
+    const revs = diffRevs(rangeSession(repo, c2, "b.bin"))!;
     await expect(hunkFor(revs, "b.bin", "1", "new")).rejects.toThrow("не содержит hunk");
   });
 
@@ -279,7 +292,7 @@ describe("hunkFor", () => {
     await git(repo, "add", "--", "gone.txt");
     await git(repo, "commit", "-q", "-m", "two");
     const head = await headRev(repo);
-    const revs = diffRevs(rangeSession(repo, head, "gone.txt") as TuicrSession)!;
+    const revs = diffRevs(rangeSession(repo, head, "gone.txt"))!;
     expect(await hunkFor(revs, "gone.txt", "2", "old")).toEqual([
       "    @@ -1,5 +0,0 @@",
       "    -g1",
@@ -299,7 +312,7 @@ describe("hunkFor", () => {
   it("when line not a number then error", async () => {
     const dir = await tempDir();
     const { repo, second } = await fixtureRepo(dir);
-    const revs = diffRevs(rangeSession(repo, second) as TuicrSession)!;
+    const revs = diffRevs(rangeSession(repo, second))!;
     await expect(hunkFor(revs, "src/a.py", "6x", "new")).rejects.toThrow("не число");
   });
 
@@ -309,7 +322,7 @@ describe("hunkFor", () => {
     await commitFile(repo, "n.txt", [Buffer.from("ok"), Buffer.from("\xff\xfe bad", "latin1"), Buffer.from("rest")], "one");
     await commitFile(repo, "n.txt", [Buffer.from("OK"), Buffer.from("\xff\xfe bad", "latin1"), Buffer.from("rest")], "two");
     const head = await headRev(repo);
-    const revs = diffRevs(rangeSession(repo, head, "n.txt") as TuicrSession)!;
+    const revs = diffRevs(rangeSession(repo, head, "n.txt"))!;
     expect(await hunkFor(revs, "n.txt", "2", "new")).toEqual([
       "    @@ -1,3 +1,3 @@",
       "    -ok",
@@ -331,7 +344,7 @@ describe("buildContexts", () => {
   it("when rebuild fails then error line is indented one line", async () => {
     const dir = await tempDir();
     const { repo, second } = await fixtureRepo(dir);
-    const revs = diffRevs(rangeSession(repo, second, "src/a.py", "1") as TuicrSession)!;
+    const revs = diffRevs(rangeSession(repo, second, "src/a.py", "1"))!;
     const contexts = await buildContexts(revs, [
       comment({ id: "c1", path: "src/a.py", line: "1", side: "new" }),
     ]);
@@ -343,7 +356,7 @@ describe("buildContexts", () => {
   it("when side missing in comment then error line", async () => {
     const dir = await tempDir();
     const { repo, second } = await fixtureRepo(dir);
-    const revs = diffRevs(rangeSession(repo, second, "src/a.py", "6", null) as TuicrSession)!;
+    const revs = diffRevs(rangeSession(repo, second, "src/a.py", "6", null))!;
     const contexts = await buildContexts(revs, [
       comment({ id: "c1", path: "src/a.py", line: "6", side: null }),
     ]);
@@ -355,7 +368,7 @@ describe("buildContexts", () => {
   it("when comment has no line then contexts skip it", async () => {
     const dir = await tempDir();
     const { repo, second } = await fixtureRepo(dir);
-    const revs = diffRevs(rangeSession(repo, second) as TuicrSession)!;
+    const revs = diffRevs(rangeSession(repo, second))!;
     const contexts = await buildContexts(revs, [
       comment({ id: "c1", path: "src/a.py", line: null }),
     ]);

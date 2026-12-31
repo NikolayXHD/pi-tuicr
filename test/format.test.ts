@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 
 import { anchor, commentsWord, formatDelta, formatListing } from "../src/format.ts";
-import { extractComments, listComments, type Comment } from "../src/reviews.ts";
+import { extractComments, listComments, type Comment, type TuicrSession } from "../src/reviews.ts";
+import { parseAddress } from "../src/reply.ts";
 import {
   fileSession,
   lineSession,
@@ -107,7 +108,7 @@ describe("formatListing", () => {
   };
 
   it("when listing has comments then blocks are chronological and verbatim", () => {
-    expect(formatListing(listComments(listingData as never))).toBe(
+    expect(formatListing(listComments(listingData))).toBe(
       "src/a.py:12 + [pi 2026-01-01T00:00:00Z]\nfixed\n\n" +
         "src/a.py:12 + [kolia 2026-01-02T00:00:00Z]\nпервый\n\n" +
         "src/a.py:30 - [kolia 2026-01-03T00:00:00Z]\nо старой\nстроке\n\n" +
@@ -166,29 +167,46 @@ describe("formatListing", () => {
       11: "11 комментариев",
       21: "21 комментарий",
     };
-    const c = comment({ id: "c1", path: "src/a.py", line: "1", side: "new", author: "kolia", createdAt: "2026-01-01T00:00:00Z", content: "x" });
+    const single = comment({ id: "c1", path: "src/a.py", line: "1", side: "new", author: "kolia", createdAt: "2026-01-01T00:00:00Z", content: "x" });
     for (const [n, word] of Object.entries(expected)) {
-      const header = formatListing(Array.from({ length: Number(n) }, () => c), null, "l").split("\n")[0];
+      const header = formatListing(Array.from({ length: Number(n) }, () => single), null, "l").split("\n")[0];
       expect(header).toBe(`ревью [l]: ${word}`);
       expect(commentsWord(Number(n))).toBe(word.split(" ")[1]);
     }
   });
 });
 
-describe("extractComments через формат дельты", () => {
-  it("when anchors come from session builders then delta lines match them", () => {
-    expect(
-      formatDelta(["c1"], new Map([["c1", anchorComment(lineSession())]])),
-    ).toBe("src/a.py:12 + — текст");
-    expect(
-      formatDelta(["c1"], new Map([["c1", anchorComment(fileSession())]])),
-    ).toBe("src/a.py — текст");
-    expect(
-      formatDelta(["c1"], new Map([["c1", anchorComment(reviewSession())]])),
-    ).toBe("review — текст");
+describe("roundtrip дельта → parseAddress", () => {
+  it("when blocks follow then head lines roundtrip through parseAddress", () => {
+    const label = "main/commits/aaa1111..aaa1111";
+    const first = comment({ id: "c1", path: "src/a.py", line: "12", side: "new", content: "один" });
+    const second = comment({ id: "c2", path: "src/b.py", line: "30", side: "old", content: "два" });
+    const contexts = new Map([
+      ["c1", ["    @@ -9,7 +9,9 @@", "    >> +b"]],
+      ["c2", ["    ошибка: …"]],
+    ]);
+    const message = formatDelta(
+      ["c1", "c2"],
+      new Map([["c1", first], ["c2", second]]),
+      contexts,
+      label,
+    );
+    const heads = message.split("\n").filter((line) => line && !line.startsWith(" "));
+    expect(heads.map((head) => parseAddress(head.split(" — ")[0]!))).toEqual([
+      { label, path: "src/a.py", line: "12", side: "new" },
+      { label, path: "src/b.py", line: "30", side: "old" },
+    ]);
   });
 });
 
-function anchorComment(data: Record<string, unknown>): Comment {
-  return [...extractComments(data as never).values()][0]!;
-}
+describe("extractComments через формат дельты", () => {
+  const cases: [string, TuicrSession, string][] = [
+    ["line", lineSession(), "src/a.py:12 + — текст"],
+    ["file", fileSession(), "src/a.py — текст"],
+    ["review", reviewSession(), "review — текст"],
+  ];
+  it.each(cases)("when %s anchor comes from session builder then delta line matches", (_name, data, expected) => {
+    const comment = [...extractComments(data).values()][0]!;
+    expect(formatDelta(["c1"], new Map([["c1", comment]]))).toBe(expected);
+  });
+});

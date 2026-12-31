@@ -67,8 +67,10 @@ export interface DiffRevs {
  * расхождение base_commit) — DiffContextError.
  */
 export function diffRevs(data: TuicrSession): DiffRevs | null {
-  let source = data.diff_source;
-  if (source === undefined) source = "working_tree"; // serde default модели tuicr
+  let source: unknown = data.diff_source;
+  if (source === undefined || source === null) {
+    source = "working_tree"; // serde default модели tuicr
+  }
   if (typeof source !== "string" || !KNOWN_SOURCES.has(source)) {
     throw new DiffContextError(`непонятный источник диффа: ${repr(source)}`);
   }
@@ -176,8 +178,8 @@ async function commitMessageBlock(
   shortSha: string,
   lineNo: number,
 ): Promise<string[]> {
-  const text = await git(revs, ["log", "-1", `--format=%B`, shortSha], "log");
-  const body = text.replace(/\n+$/, "").split("\n").map((raw) => ` ${raw}`);
+  const text = await git(revs, ["log", "-1", "--format=%B", shortSha], "log");
+  const body = splitLines(text.replace(/\n+$/, "")).map((raw) => ` ${raw}`);
   if (lineNo < 1 || lineNo > body.length) {
     throw new DiffContextError(
       `строка ${lineNo} не найдена в сообщении коммита: ${shortSha}`,
@@ -243,7 +245,7 @@ interface Hunk {
 /** Hunk'и unified diff'а: old/new-стартовые номера и строки (с @@). */
 function* parseHunks(diffText: string): Generator<Hunk> {
   let hunk: Hunk | null = null;
-  for (const raw of diffText.split("\n")) {
+  for (const raw of splitLines(diffText)) {
     const m = HUNK_RE.exec(raw);
     if (m) {
       if (hunk) yield hunk;
@@ -338,4 +340,12 @@ function repr(value: unknown): string {
   if (value === undefined) return "undefined";
   const json = JSON.stringify(value);
   return json === undefined ? String(value) : json;
+}
+
+/** Разбиение как Python str.splitlines: CRLF/CR/LF, без хвостовой пустой. */
+function splitLines(text: string): string[] {
+  if (text === "") return [];
+  const parts = text.split(/\r\n|\r|\n/);
+  if (parts.at(-1) === "") parts.pop();
+  return parts;
 }

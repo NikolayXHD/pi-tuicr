@@ -85,6 +85,27 @@ describe("NotifyState", () => {
     expect(raw.slug.c1).toEqual(comment("c1"));
   });
 
+  it("when slug record is not an object then seen is empty", async () => {
+    const base = await tempDir();
+    await writeFile(
+      join(base, `${notifyKey("/tmp", "sess")}.json`),
+      JSON.stringify({ slug: "abc", other: [1] }),
+      "utf8",
+    );
+    const state = new NotifyState(base, "/tmp", "sess");
+    expect(state.seen("slug")).toEqual(new Set());
+    expect(state.seen("other")).toEqual(new Set());
+  });
+
+  it("when state file is empty then baseline is empty without warning", async () => {
+    const base = await tempDir();
+    await writeFile(join(base, `${notifyKey("/tmp", "sess")}.json`), "", "utf8");
+    const warnings: string[] = [];
+    const state = new NotifyState(base, "/tmp", "sess", (message) => warnings.push(message));
+    expect(state.seen("slug")).toEqual(new Set());
+    expect(warnings).toEqual([]);
+  });
+
   it("when state directory does not exist then update creates it", async () => {
     const base = await tempDir();
     const stateDir = join(base, "nested", "state");

@@ -9,6 +9,8 @@ import { dirname, join } from "node:path";
 import { mkdir, writeFile } from "node:fs/promises";
 import { promisify } from "node:util";
 
+import type { TuicrSession } from "../src/reviews.ts";
+
 const execFileAsync = promisify(execFile);
 
 const GIT_ENV = {
@@ -50,7 +52,8 @@ export async function commitFile(
     await writeFile(target, `${(lines as string[]).join("\n")}\n`, "utf8");
   }
   await git(repo, "add", "--", path);
-  await git(repo, "commit", "-q", "-m", message);
+  const commitArgs = message === "" ? ["commit", "-q", "--allow-empty-message", "-m", ""] : ["commit", "-q", "-m", message];
+  await git(repo, ...commitArgs);
   return headRev(repo);
 }
 
@@ -84,7 +87,7 @@ export function rangeSession(
   path = "src/a.py",
   line = "6",
   side: string | null = "new",
-): Record<string, unknown> {
+): TuicrSession {
   return {
     repo_path: repo,
     diff_source: "commit_range",
@@ -117,7 +120,7 @@ export function sessionData(
   side: string,
   content: string,
   cid = "c1",
-): Record<string, unknown> {
+): TuicrSession {
   return {
     repo_path: "/repo",
     diff_source: "staged_and_unstaged",
@@ -145,14 +148,14 @@ export function lineSession(
   path = "src/a.py",
   line = "12",
   comment: Record<string, unknown> = makeLineComment(),
-): Record<string, unknown> {
+): TuicrSession {
   return { files: { [path]: { line_comments: { [line]: [comment] } } } };
 }
 
 export function fileSession(
   path = "src/a.py",
   comment: Record<string, unknown> = makeLineComment(),
-): Record<string, unknown> {
+): TuicrSession {
   return {
     files: { [path]: { line_comments: {}, file_comments: [comment] } },
   };
@@ -160,6 +163,6 @@ export function fileSession(
 
 export function reviewSession(
   comment: Record<string, unknown> = makeLineComment(),
-): Record<string, unknown> {
+): TuicrSession {
   return { files: {}, review_comments: [comment] };
 }
