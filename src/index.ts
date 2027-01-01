@@ -95,7 +95,7 @@ export default function (pi: ExtensionAPI): void {
       text: Type.String({ description: "Reply text" }),
     }),
     promptGuidelines: [
-      "Each tuicr review comment arrives in the chat as its own message: the first line is «tuicr: <reply parameters>» (label, path, line, side — only those the comment has); below it is the comment text, below that the code context.",
+      "Each tuicr review comment arrives in the chat as its own message: the first line is «tuicr — <reply parameters>» (label, path, line, side — only those the comment has); below it is the comment text, below that the code context.",
       "Reply via tuicr_reply: copy the parameter values from the message into the same-named parameters and put the reply text in text.",
       "Do not duplicate the reply in the chat: explanatory prose and retelling of the review correspondence are not needed.",
       "An \"error: …\" line means the code context could not be obtained: tell the user about it.",

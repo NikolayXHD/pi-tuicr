@@ -28,7 +28,7 @@ export function formatCommentMessage(
   if (c.path !== null) parts.push(`path: ${c.path}`);
   if (c.line !== null) parts.push(`line: ${c.line}`);
   if (c.side !== null) parts.push(`side: ${c.side}`);
-  const lines = [`tuicr: ${parts.join(", ")}`, "", c.content];
+  const lines = [`tuicr — ${parts.join(", ")}`, "", c.content];
   const context = contexts?.get(c.id);
   if (context) lines.push("", ...context);
   return lines.join("\n");
