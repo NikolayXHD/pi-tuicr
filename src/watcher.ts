@@ -1,5 +1,5 @@
 /**
- * Цикл наблюдения: все живые ревью каталога, дельты новых комментариев.
+ * Цикл наблюдения: все открытые ревью каталога, дельты новых комментариев.
  *
  * Пока в каталоге открыты ревью, наблюдение читает их файлы сессий и шлёт
  * в pi-сессию блоки новых комментариев с меткой ревью. Жизненным циклом
@@ -13,11 +13,11 @@ import {
   defaultTuicrPaths,
   entriesBySlug,
   extractComments,
-  liveSessions,
+  openSessions,
   readSessionFile,
   reviewLabel,
   type Comment,
-  type LiveEntry,
+  type OpenSession,
   type TuicrPaths,
 } from "./reviews.ts";
 import {
@@ -42,8 +42,8 @@ export interface WatcherOptions {
   deliver: (text: string) => void | Promise<void>;
   log?: (message: string) => void;
   pollIntervalMs?: number;
-  /** Точка инъекции для тестов: живые ревью каталога. */
-  listLiveSessions?: (cwd: string, paths: TuicrPaths) => Promise<LiveEntry[]>;
+  /** Точка инъекции для тестов: открытые ревью каталога. */
+  listOpenSessions?: (cwd: string, paths: TuicrPaths) => Promise<OpenSession[]>;
   /** Точка инъекции для тестов: пересборка дифф-контекста. */
   buildContexts?: (
     revs: DiffRevs | null,
@@ -67,7 +67,7 @@ export class Watcher {
   private readonly store: SeenStore;
   private readonly deliver: (text: string) => void | Promise<void>;
   private readonly pollIntervalMs: number;
-  private readonly listLiveSessions: (cwd: string, paths: TuicrPaths) => Promise<LiveEntry[]>;
+  private readonly listOpenSessions: (cwd: string, paths: TuicrPaths) => Promise<OpenSession[]>;
   private readonly buildContexts: (
     revs: DiffRevs | null,
     comments: Comment[],
@@ -89,7 +89,7 @@ export class Watcher {
       );
     this.deliver = options.deliver;
     this.pollIntervalMs = options.pollIntervalMs ?? POLL_INTERVAL_MS;
-    this.listLiveSessions = options.listLiveSessions ?? liveSessions;
+    this.listOpenSessions = options.listOpenSessions ?? openSessions;
     this.buildContexts = options.buildContexts ?? buildRealContexts;
   }
 
@@ -122,7 +122,7 @@ export class Watcher {
     if (this.stopped || this.ticking) return;
     this.ticking = true;
     try {
-      const sessions = await this.listLiveSessions(this.cwd, this.paths);
+      const sessions = await this.listOpenSessions(this.cwd, this.paths);
       const grouped = entriesBySlug(sessions);
       for (const slug of [...grouped.keys()].sort()) {
         if (this.stopped) return;
@@ -146,7 +146,7 @@ export class Watcher {
 
   private async pollReview(
     card: WatchedReview,
-    entries: LiveEntry[],
+    entries: OpenSession[],
   ): Promise<void> {
     const fresh = new Map<string, Comment>();
     for (const entry of entries) {

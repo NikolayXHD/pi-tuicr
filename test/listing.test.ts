@@ -6,7 +6,7 @@ import { describe, expect, it } from "vitest";
 
 import { listingFor, runList } from "../src/listing.ts";
 import type { TuicrRunner } from "../src/reply.ts";
-import type { LiveEntry, TuicrPaths } from "../src/reviews.ts";
+import type { OpenSession, TuicrPaths } from "../src/reviews.ts";
 import { writeSessionFile } from "./helpers.ts";
 
 const SLUG = "owner/repo@main/commits/aaa1111..aaa1111";
@@ -110,7 +110,7 @@ describe("listingFor", () => {
       diff_source: "pristine",
       files: { "src/b.py": { line_comments: { "2": [comment("c2", "src/b.py", "2", "02")] } } },
     });
-    const entries: LiveEntry[] = [
+    const entries: OpenSession[] = [
       { pid: 1, slug: SLUG, path: first },
       { pid: 1, slug: SLUG, path: second },
     ];

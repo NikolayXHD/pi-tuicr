@@ -1,5 +1,5 @@
 /**
- * Доступ к состоянию tuicr: живые ревью каталога, файлы сессий,
+ * Доступ к состоянию tuicr: открытые ревью каталога, файлы сессий,
  * извлечение комментариев.
  *
  * Ревью в каталоге может быть несколько: одно большое и параллельно
@@ -31,8 +31,8 @@ export const defaultTuicrPaths: TuicrPaths = {
   revDir: join(homedir(), ".local/share/tuicr/reviews"),
 };
 
-/** Запись живого ревью из active_sessions.json. */
-export interface LiveEntry {
+/** Запись открытого ревью из active_sessions.json. */
+export interface OpenSession {
   pid: number;
   slug: string;
   path: string;
@@ -83,7 +83,7 @@ export function normPath(p: string): string {
 /** Записи сессий из active_sessions.json; любая неполадка — пустой список. */
 export async function readActiveSessions(
   paths: TuicrPaths = defaultTuicrPaths,
-): Promise<LiveEntry[]> {
+): Promise<OpenSession[]> {
   let raw: string;
   try {
     raw = await readFile(paths.activeSessions, "utf8");
@@ -98,7 +98,7 @@ export async function readActiveSessions(
   }
   const sessions = asRecord(data)?.["sessions"];
   if (!Array.isArray(sessions)) return [];
-  const entries: LiveEntry[] = [];
+  const entries: OpenSession[] = [];
   for (const item of sessions) {
     const entry = asRecord(item);
     const pid = entry?.["pid"];
@@ -118,7 +118,7 @@ export async function readActiveSessions(
 
 /** repo_path из файла сессии, на который указывает запись; Null — не читается. */
 export async function repoPathOf(
-  entry: LiveEntry,
+  entry: OpenSession,
 ): Promise<string | null> {
   let data: TuicrSession;
   try {
@@ -130,26 +130,26 @@ export async function repoPathOf(
 }
 
 /**
- * Живые локальные ревью каталога: repo_path строго равен cwd.
+ * Открытые локальные ревью каталога: repo_path строго равен cwd.
  *
  * Разные записи могут быть одним ревью (один slug, разные файлы) — это
  * разбирает `entriesBySlug`. PR-сессии (slug без `@`) — вне области.
  */
-export async function liveSessions(
+export async function openSessions(
   cwd: string,
   paths: TuicrPaths = defaultTuicrPaths,
   isPidAlive: (pid: number) => boolean = defaultPidAlive,
-): Promise<LiveEntry[]> {
+): Promise<OpenSession[]> {
   const normCwd = normPath(cwd);
-  const live: LiveEntry[] = [];
+  const open: OpenSession[] = [];
   for (const e of await readActiveSessions(paths)) {
     if (!isPidAlive(e.pid)) continue;
     if (!e.slug.includes("@")) continue;
     const repoPath = await repoPathOf(e);
     if (repoPath === null) continue;
-    if (normPath(repoPath) === normCwd) live.push(e);
+    if (normPath(repoPath) === normCwd) open.push(e);
   }
-  return live;
+  return open;
 }
 
 /** Прочитать и разобрать файл сессии; ошибка — на вызывающего. */
@@ -204,8 +204,8 @@ export function listComments(data: TuicrSession): Comment[] {
 }
 
 /** Живые записи каталога по slug: у одного ревью может быть несколько. */
-export function entriesBySlug(entries: LiveEntry[]): Map<string, LiveEntry[]> {
-  const grouped = new Map<string, LiveEntry[]>();
+export function entriesBySlug(entries: OpenSession[]): Map<string, OpenSession[]> {
+  const grouped = new Map<string, OpenSession[]>();
   for (const e of entries) {
     const list = grouped.get(e.slug);
     if (list) list.push(e);

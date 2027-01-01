@@ -7,7 +7,7 @@ import { describe, expect, it } from "vitest";
 import {
   entriesBySlug,
   extractComments,
-  liveSessions,
+  openSessions,
   normPath,
   readActiveSessions,
   readSessionFile,
@@ -117,7 +117,7 @@ describe("extractComments", () => {
   });
 });
 
-describe("liveSessions", () => {
+describe("openSessions", () => {
   const SLUG = "owner/repo@main/commits/aaa1111..aaa1111";
 
   async function fixture(): Promise<{ dir: string; paths: TuicrPaths; repo: string }> {
@@ -136,21 +136,21 @@ describe("liveSessions", () => {
 
   it("when pid is dead then entry is skipped", async () => {
     const { paths, repo } = await fixture();
-    const live = await liveSessions(repo, paths, () => false);
-    expect(live).toEqual([]);
+    const open = await openSessions(repo, paths, () => false);
+    expect(open).toEqual([]);
   });
 
-  it("when pid is alive and repo matches then entry is live", async () => {
+  it("when pid is alive and repo matches then entry is open", async () => {
     const { paths, repo } = await fixture();
-    const live = await liveSessions(repo, paths, (pid) => pid === 4242);
-    expect(live).toHaveLength(1);
-    expect(live[0]?.slug).toBe(SLUG);
+    const open = await openSessions(repo, paths, (pid) => pid === 4242);
+    expect(open).toHaveLength(1);
+    expect(open[0]?.slug).toBe(SLUG);
   });
 
   it("when repo path differs from cwd then entry is skipped", async () => {
     const { paths } = await fixture();
-    const live = await liveSessions("/some/other/repo", paths, () => true);
-    expect(live).toEqual([]);
+    const open = await openSessions("/some/other/repo", paths, () => true);
+    expect(open).toEqual([]);
   });
 
   it("when slug is a pr session then entry is skipped", async () => {
@@ -160,8 +160,8 @@ describe("liveSessions", () => {
     await writeActiveSessions(paths, [
       { pid: 1, slug: "gh:owner/repo/pr/125", path: sessionFile },
     ]);
-    const live = await liveSessions(repo, paths, () => true);
-    expect(live).toEqual([]);
+    const open = await openSessions(repo, paths, () => true);
+    expect(open).toEqual([]);
   });
 
   it("when repo path has trailing slash then cwd still matches", async () => {
@@ -169,8 +169,8 @@ describe("liveSessions", () => {
     const repo = join(dir, "repo");
     const sessionFile = await writeSessionFile(dir, "s.json", { repo_path: repo + "/" });
     await writeActiveSessions(paths, [{ pid: 1, slug: "owner/repo@main/x", path: sessionFile }]);
-    const live = await liveSessions(repo, paths, () => true);
-    expect(live).toHaveLength(1);
+    const open = await openSessions(repo, paths, () => true);
+    expect(open).toHaveLength(1);
   });
 
   it("when active sessions file is broken then live list is empty", async () => {

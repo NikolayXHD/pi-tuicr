@@ -1,5 +1,5 @@
 /**
- * Список комментариев: живые ревью каталога; живых нет — самое свежее.
+ * Список комментариев: открытые ревью каталога; открытых нет — самое свежее.
  *
  * Порядок — порядок чтения: файлы как в файле сессии, внутри файла строки
  * по возрастанию, комментарии на одном якоре по времени (тред читается
@@ -10,13 +10,13 @@
 import {
   entriesBySlug,
   extractComments,
-  liveSessions,
+  openSessions,
   readSessionFile,
   reviewLabel,
   sessionPathForSlug,
   UsageError,
   type Comment,
-  type LiveEntry,
+  type OpenSession,
   type TuicrPaths,
   defaultTuicrPaths,
   type TuicrSession,
@@ -33,7 +33,7 @@ type ReadingKey = [number, number, number, string];
  */
 export async function listingFor(
   slug: string,
-  entries: LiveEntry[],
+  entries: OpenSession[],
   paths: TuicrPaths = defaultTuicrPaths,
   log: (message: string) => void = () => {},
 ): Promise<string> {
@@ -76,7 +76,7 @@ export interface RunListOptions {
 }
 
 /**
- * Комментарии живых ревью каталога, каждое со своей меткой; живых нет —
+ * Комментарии открытых ревью каталога, каждое со своей меткой; открытых нет —
  * список самого свежего ревью.
  */
 export async function runList(
@@ -85,8 +85,8 @@ export async function runList(
 ): Promise<string> {
   const paths = options.paths ?? defaultTuicrPaths;
   const log = options.log ?? (() => {});
-  const live = await liveSessions(cwd, paths);
-  if (live.length === 0) {
+  const open = await openSessions(cwd, paths);
+  if (open.length === 0) {
     const slug = resolveReplySlug(await reviewList(cwd, options.runner));
     const path = await sessionPathForSlug(slug, paths);
     if (path === null) {
@@ -94,7 +94,7 @@ export async function runList(
     }
     return listingFor(slug, [{ pid: 0, slug, path }], paths, log);
   }
-  const grouped = entriesBySlug(live);
+  const grouped = entriesBySlug(open);
   const slugs = [...grouped.keys()].sort();
   const listings: string[] = [];
   for (const slug of slugs) {

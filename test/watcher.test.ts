@@ -6,7 +6,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import { Watcher } from "../src/watcher.ts";
 import type { SeenStore } from "../src/state.ts";
-import type { Comment, LiveEntry } from "../src/reviews.ts";
+import type { Comment, OpenSession } from "../src/reviews.ts";
 import type { DiffRevs } from "../src/diff-context.ts";
 import { sessionData, writeSessionFile } from "./helpers.ts";
 
@@ -41,12 +41,12 @@ async function tempDir(): Promise<string> {
 }
 
 /**
- * Прогон цикла наблюдения: по одному набору живых сессий на тик, дальше
+ * Прогон цикла наблюдения: по одному набору открытых сессий на тик, дальше
  * пусто. Доставка собирается в frames; контексты — подменные, чтобы не
  * звать git.
  */
 async function harness(
-  ticks: LiveEntry[][],
+  ticks: OpenSession[][],
   options: {
     deliver?: (text: string, call: number) => void;
     contexts?: boolean;
@@ -70,7 +70,7 @@ async function harness(
     store,
     deliver,
     log: (message) => logs.push(message),
-    listLiveSessions: async () => ticks[tickIndex++] ?? [],
+    listOpenSessions: async () => ticks[tickIndex++] ?? [],
     buildContexts: options.contexts
       ? async (_revs: DiffRevs | null, comments: Comment[]) => {
           if (options.slowContextsMs !== undefined) {
@@ -104,8 +104,8 @@ describe("Watcher", () => {
     const dir = await tempDir();
     const a = await writeSessionFile(dir, "a.json", sessionData("src/a.py", "1", "new", "первый"));
     const b = await writeSessionFile(dir, "b.json", sessionData("src/b.py", "2", "old", "второй", "c2"));
-    const later: LiveEntry = { pid: 2, slug: OTHER_SLUG, path: b };
-    const earlier: LiveEntry = { pid: 1, slug: SLUG, path: a };
+    const later: OpenSession = { pid: 2, slug: OTHER_SLUG, path: b };
+    const earlier: OpenSession = { pid: 1, slug: SLUG, path: a };
     const scenario = await harness([[later, earlier]]);
     await scenario.watcher.tick();
     expect(scenario.frames).toEqual([
@@ -133,8 +133,8 @@ describe("Watcher", () => {
     const dir = await tempDir();
     const pathA = join(dir, "a.json");
     const pathB = join(dir, "b.json");
-    const entryA: LiveEntry = { pid: 1, slug: SLUG, path: pathA };
-    const entryB: LiveEntry = { pid: 1, slug: SLUG, path: pathB };
+    const entryA: OpenSession = { pid: 1, slug: SLUG, path: pathA };
+    const entryB: OpenSession = { pid: 1, slug: SLUG, path: pathB };
     const writeA = async (withThird: boolean) => {
       const first = { id: "c1", side: "new", author: "user", content: "первый" };
       const comments = withThird
@@ -193,8 +193,8 @@ describe("Watcher", () => {
     const broken = join(dir, "broken.json");
     await writeFile(broken, "{not json", "utf8");
     const good = await writeSessionFile(dir, "good.json", sessionData("src/a.py", "1", "new", "вопрос"));
-    const brokenEntry: LiveEntry = { pid: 2, slug: "owner/repo@main/commits/bbb2222..bbb2222", path: broken };
-    const goodEntry: LiveEntry = { pid: 1, slug: SLUG, path: good };
+    const brokenEntry: OpenSession = { pid: 2, slug: "owner/repo@main/commits/bbb2222..bbb2222", path: broken };
+    const goodEntry: OpenSession = { pid: 1, slug: SLUG, path: good };
     const scenario = await harness(Array.from({ length: 12 }, () => [brokenEntry, goodEntry]));
     for (let i = 0; i < 12; i += 1) await scenario.watcher.tick();
     expect(scenario.frames).toHaveLength(2);
@@ -218,7 +218,7 @@ describe("Watcher", () => {
   it("when deliver fails then state is kept and next tick retries", async () => {
     const dir = await tempDir();
     const path = await writeSessionFile(dir, "s1.json", sessionData("src/a.py", "1", "new", "вопрос"));
-    const entries: LiveEntry[] = [{ pid: 1, slug: SLUG, path }];
+    const entries: OpenSession[] = [{ pid: 1, slug: SLUG, path }];
     const delivered: string[] = [];
     const scenario = await harness([entries, entries], {
       deliver: (text, call) => {
@@ -254,7 +254,7 @@ describe("Watcher", () => {
       deliver: (text) => {
         frames.push(text);
       },
-      listLiveSessions: async () => [{ pid: 1, slug: SLUG, path }],
+      listOpenSessions: async () => [{ pid: 1, slug: SLUG, path }],
       pollIntervalMs: 5,
     });
     watcher.start();
