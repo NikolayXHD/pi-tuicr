@@ -28,17 +28,10 @@ export function formatCommentMessage(
   if (c.path !== null) parts.push(`path: ${c.path}`);
   if (c.line !== null) parts.push(`line: ${c.line}`);
   if (c.side !== null) parts.push(`side: ${c.side}`);
-  const lines = [`tuicr: ${summary(c)}`, "", parts.join(", "), "", c.content];
+  const lines = [`tuicr: ${parts.join(", ")}`, "", c.content];
   const context = contexts?.get(c.id);
   if (context) lines.push("", ...context);
   return lines.join("\n");
-}
-
-/** One-line summary of where the comment sits, for the chat reader. */
-function summary(c: Comment): string {
-  if (c.path === null) return "review comment";
-  if (c.line === null) return c.path;
-  return `${c.path}:${c.line} (${c.side})`;
 }
 
 /**

@@ -22,8 +22,8 @@ the session and lives exactly as long as the session does.
 
 - **Watches** the open tuicr reviews of the current directory (session files
   under `~/.local/share/tuicr/reviews/`) and sends a chat message per
-  comment: the location and the reply parameters (label, path, line, side)
-  on top, below — the comment text and the diff window rebuilt from git. An idle session triggers the agent's reply
+  comment: the reply parameters (label, path, line, side) on the first
+  line, below — the comment text and the diff window rebuilt from git. An idle session triggers the agent's reply
   immediately; a busy agent weaves the message into its current work.
 - **Needs no reminders**: the watcher's start and stop are tied to session
   events (`session_start` / `session_shutdown`), the list of delivered
