@@ -96,7 +96,7 @@ describe("resolveReplySlug", () => {
   it("when several active sessions then resolve raises", () => {
     expect(() =>
       resolveReplySlug([entry(LOCAL_A, { active: true }), entry(LOCAL_B, { active: true })]),
-    ).toThrow("несколько активных");
+    ).toThrow("несколько открытых");
   });
 
   it("when label matches then slug is resolved", () => {

@@ -97,7 +97,7 @@ export function parseAnchor(address: string): Anchor {
 }
 
 /**
- * Slug ревью по метке; без метки — единственное активное (или свежее).
+ * Slug ревью по метке; без метки — единственное открытое (или самое свежее).
  *
  * Метка сравнивается с хвостом slug'а строго (`endsWith('@' + метка)`):
  * метки содержат точки (диапазон ревизий), шаблоном их сравнивать нельзя.
@@ -127,7 +127,7 @@ export function resolveReplySlug(
   if (active.length === 1) return active[0]!.slug;
   if (active.length > 1) {
     throw new UsageError(
-      "несколько активных ревью:\n" +
+      "несколько открытых ревью:\n" +
         active.map((e) => `  ${e.slug} (обновлено ${e.updated_at})`).join("\n"),
     );
   }
