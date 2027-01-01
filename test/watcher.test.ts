@@ -10,7 +10,6 @@ import type { Comment, OpenSession } from "../src/reviews.ts";
 import type { DiffRevs } from "../src/diff-context.ts";
 import { sessionData, writeSessionFile } from "./helpers.ts";
 
-const HEADER = "tuicr: new review comment";
 const SLUG = "owner/repo@main/commits/aaa1111..aaa1111";
 const LABEL = "main/commits/aaa1111..aaa1111";
 const OTHER_SLUG = "owner/repo@main/worktree/bbb2222";
@@ -88,7 +87,7 @@ describe("Watcher", () => {
     const path = await writeSessionFile(dir, "s1.json", sessionData("src/a.py", "1", "new", "question"));
     const scenario = await harness([[{ pid: 1, slug: SLUG, path }]], { contexts: true });
     await scenario.watcher.tick();
-    expect(scenario.frames).toEqual([`${HEADER}\n\n[${LABEL}] src/a.py:1 + — question\n\nctx`]);
+    expect(scenario.frames).toEqual([`tuicr: [${LABEL}] src/a.py:1 + — question\n\nctx`]);
   });
 
   it("when source unsupported then frame is bare", async () => {
@@ -96,7 +95,7 @@ describe("Watcher", () => {
     const path = await writeSessionFile(dir, "s1.json", sessionData("src/a.py", "1", "new", "question"));
     const scenario = await harness([[{ pid: 1, slug: SLUG, path }]]);
     await scenario.watcher.tick();
-    expect(scenario.frames).toEqual([`${HEADER}\n\n[${LABEL}] src/a.py:1 + — question`]);
+    expect(scenario.frames).toEqual([`tuicr: [${LABEL}] src/a.py:1 + — question`]);
   });
 
   it("when two reviews have comments then frames are sorted by slug", async () => {
@@ -108,8 +107,8 @@ describe("Watcher", () => {
     const scenario = await harness([[later, earlier]]);
     await scenario.watcher.tick();
     expect(scenario.frames).toEqual([
-      `${HEADER}\n\n[${LABEL}] src/a.py:1 + — first`,
-      `${HEADER}\n\n[main/worktree/bbb2222] src/b.py:2 - — second`,
+      `tuicr: [${LABEL}] src/a.py:1 + — first`,
+      `tuicr: [main/worktree/bbb2222] src/b.py:2 - — second`,
     ]);
   });
 
@@ -125,8 +124,8 @@ describe("Watcher", () => {
     ]);
     await scenario.watcher.tick();
     expect(scenario.frames).toEqual([
-      `${HEADER}\n\n[${LABEL}] src/a.py:1 + — first`,
-      `${HEADER}\n\n[${LABEL}] src/b.py:2 + — second`,
+      `tuicr: [${LABEL}] src/a.py:1 + — first`,
+      `tuicr: [${LABEL}] src/b.py:2 + — second`,
     ]);
     expect(scenario.store.updates).toEqual([SLUG]);
   });
@@ -166,15 +165,15 @@ describe("Watcher", () => {
     ]);
     await scenario.watcher.tick();
     expect(scenario.frames).toEqual([
-      `${HEADER}\n\n[${LABEL}] src/a.py:1 + — first`,
-      `${HEADER}\n\n[${LABEL}] src/b.py:2 + — second`,
+      `tuicr: [${LABEL}] src/a.py:1 + — first`,
+      `tuicr: [${LABEL}] src/b.py:2 + — second`,
     ]);
     // tick 2: file B temporarily unreadable, file A gives a new comment
     await writeFile(pathB, "{broken", "utf8");
     await writeA(true);
     await scenario.watcher.tick();
     expect(scenario.frames).toHaveLength(3);
-    expect(scenario.frames[2]).toBe(`${HEADER}\n\n[${LABEL}] src/a.py:1 + — third`);
+    expect(scenario.frames[2]).toBe(`tuicr: [${LABEL}] src/a.py:1 + — third`);
     // tick 3: B restored — its comments are already delivered, no second delta
     await writeB();
     await scenario.watcher.tick();
@@ -190,7 +189,7 @@ describe("Watcher", () => {
     ]);
     await scenario.watcher.tick();
     await scenario.watcher.tick();
-    expect(scenario.frames).toEqual([`${HEADER}\n\n[${LABEL}] src/a.py:1 + — question`]);
+    expect(scenario.frames).toEqual([`tuicr: [${LABEL}] src/a.py:1 + — question`]);
   });
 
   it("when file unreadable then other review keeps working", async () => {
@@ -203,7 +202,7 @@ describe("Watcher", () => {
     const scenario = await harness(Array.from({ length: 12 }, () => [brokenEntry, goodEntry]));
     for (let i = 0; i < 12; i += 1) await scenario.watcher.tick();
     expect(scenario.frames).toHaveLength(2);
-    expect(scenario.frames[0]).toBe(`${HEADER}\n\n[${LABEL}] src/a.py:1 + — question`);
+    expect(scenario.frames[0]).toBe(`tuicr: [${LABEL}] src/a.py:1 + — question`);
     expect(scenario.frames[1]).toContain("10 times in a row");
   });
 

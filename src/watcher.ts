@@ -29,9 +29,8 @@ import { NotifyState, defaultStateDir, type SeenStore } from "./state.ts";
 
 const POLL_INTERVAL_MS = 1000;
 const MAX_CONSECUTIVE_READ_ERRORS = 10;
-/** Headers of delivered messages: a message names itself, otherwise the model does not tie the block to the instructions. */
-const DELTA_HEADER = "tuicr: new review comment";
-const READ_ERROR_HEADER = "tuicr: review file read error";
+/** The source word is embedded into the body of the first line: a whole line for the source wastes vertical space. */
+const SOURCE_PREFIX = "tuicr: ";
 
 export interface WatcherOptions {
   cwd: string;
@@ -159,7 +158,7 @@ export class Watcher {
         );
         if (card.readErrors === MAX_CONSECUTIVE_READ_ERRORS && !this.stopped) {
           await this.deliver(
-            `${READ_ERROR_HEADER}\n\n[${reviewLabel(card.slug)}] cannot read the review file (${card.readErrors} times in a row): ${messageOf(e)}`,
+            `${SOURCE_PREFIX}[${reviewLabel(card.slug)}] cannot read the review file (${card.readErrors} times in a row): ${messageOf(e)}`,
           );
         }
         continue;
@@ -185,7 +184,7 @@ export class Watcher {
       if (this.stopped) return;
       let message = formatDelta([added[i]!], fresh, contexts, reviewLabel(card.slug));
       if (card.revsError && i === 0) message += `\n${card.revsError}`;
-      await this.deliver(`${DELTA_HEADER}\n\n${message}`);
+      await this.deliver(`${SOURCE_PREFIX}${message}`);
     }
     for (const cid of fresh.keys()) card.seen.add(cid);
     this.store.update(card.slug, fresh);
