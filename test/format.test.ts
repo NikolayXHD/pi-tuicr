@@ -52,12 +52,12 @@ describe("formatDelta", () => {
   });
 
   it("when delta has context then block is head plus lines", () => {
-    const contexts = new Map([["c1", ["    @@ -9,7 +9,9 @@", "     a", "    >> +b", "     c"]]]);
+    const contexts = new Map([["c1", ["@@ -9,7 +9,9 @@", " a", ">> +b", " c"]]]);
     expect(
       formatDelta(["c1"], new Map([["c1", comment({ id: "c1", path: "src/a.py", line: "12", side: "new", content: "question" })]]), contexts),
     ).toBe(
-      "src/a.py:12 + — question\n" +
-        "    @@ -9,7 +9,9 @@\n     a\n    >> +b\n     c",
+      "src/a.py:12 + — question\n\n" +
+        "@@ -9,7 +9,9 @@\n a\n>> +b\n c",
     );
   });
 
@@ -65,21 +65,21 @@ describe("formatDelta", () => {
     const c1 = comment({ id: "c1", path: "src/a.py", line: "12", side: "new", content: "question 1" });
     const c2 = comment({ id: "c2", path: "src/b.py", line: "30", side: "old", content: "question 2" });
     const contexts = new Map([
-      ["c1", ["    @@ -9,7 +9,9 @@", "    >> +b"]],
-      ["c2", ["    error: failed to rebuild diff context for src/b.py:30 -: …"]],
+      ["c1", ["@@ -9,7 +9,9 @@", ">> +b"]],
+      ["c2", ["error: failed to rebuild diff context for src/b.py:30 -: …"]],
     ]);
     expect(formatDelta(["c1", "c2"], new Map([["c1", c1], ["c2", c2]]), contexts)).toBe(
-      "src/a.py:12 + — question 1\n    @@ -9,7 +9,9 @@\n    >> +b\n" +
-        "src/b.py:30 - — question 2\n    error: failed to rebuild diff context for src/b.py:30 -: …",
+      "src/a.py:12 + — question 1\n\n@@ -9,7 +9,9 @@\n>> +b\n" +
+        "src/b.py:30 - — question 2\n\nerror: failed to rebuild diff context for src/b.py:30 -: …",
     );
   });
 
   it("when delta has label then block starts with it", () => {
-    const contexts = new Map([["c1", ["    @@ -3,8 +3,9 @@"]]]);
+    const contexts = new Map([["c1", ["@@ -3,8 +3,9 @@"]]]);
     expect(
       formatDelta(["c1"], new Map([["c1", comment({ id: "c1", path: "src/a.py", line: "12", side: "new", content: "question" })]]), contexts, "main/commits/aaa1111..aaa1111"),
     ).toBe(
-      "[main/commits/aaa1111..aaa1111] src/a.py:12 + — question\n" + "    @@ -3,8 +3,9 @@",
+      "[main/commits/aaa1111..aaa1111] src/a.py:12 + — question\n\n" + "@@ -3,8 +3,9 @@",
     );
   });
 });
@@ -122,13 +122,13 @@ describe("formatListing", () => {
     const c1 = comment({ id: "c1", path: "src/a.py", line: "12", side: "new", author: "kolia", createdAt: "2026-01-02T00:00:00Z", content: "first" });
     const c2 = comment({ id: "c2", path: "src/a.py", line: "12", side: "new", author: "pi", createdAt: "2026-01-01T00:00:00Z", content: "fixed" });
     const contexts = new Map([
-      ["c1", ["    @@ -1,1 +1,1 @@"]],
-      ["c2", ["    error: …"]],
+      ["c1", ["@@ -1,1 +1,1 @@"]],
+      ["c2", ["error: …"]],
     ]);
     expect(formatListing([c2, c1], contexts, label)).toBe(
       `review [${label}]: 2 comments\n\n` +
-        `[${label}] src/a.py:12 + [pi 2026-01-01T00:00:00Z]\nfixed\n    error: …\n\n` +
-        `[${label}] src/a.py:12 + [kolia 2026-01-02T00:00:00Z]\nfirst\n    @@ -1,1 +1,1 @@`,
+        `[${label}] src/a.py:12 + [pi 2026-01-01T00:00:00Z]\nfixed\n\nerror: …\n\n` +
+        `[${label}] src/a.py:12 + [kolia 2026-01-02T00:00:00Z]\nfirst\n\n@@ -1,1 +1,1 @@`,
     );
   });
 
@@ -182,8 +182,8 @@ describe("roundtrip delta → parseAddress", () => {
     const first = comment({ id: "c1", path: "src/a.py", line: "12", side: "new", content: "one" });
     const second = comment({ id: "c2", path: "src/b.py", line: "30", side: "old", content: "two" });
     const contexts = new Map([
-      ["c1", ["    @@ -9,7 +9,9 @@", "    >> +b"]],
-      ["c2", ["    error: …"]],
+      ["c1", ["@@ -9,7 +9,9 @@", ">> +b"]],
+      ["c2", ["error: …"]],
     ]);
     const message = formatDelta(
       ["c1", "c2"],
@@ -191,7 +191,7 @@ describe("roundtrip delta → parseAddress", () => {
       contexts,
       label,
     );
-    const heads = message.split("\n").filter((line) => line && !line.startsWith(" "));
+    const heads = message.split("\n").filter((line) => line.startsWith("["));
     expect(heads.map((head) => parseAddress(head.split(" — ")[0]!))).toEqual([
       { label, path: "src/a.py", line: "12", side: "new" },
       { label, path: "src/b.py", line: "30", side: "old" },

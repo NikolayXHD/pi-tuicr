@@ -13,7 +13,7 @@ export function anchor(c: Comment): string {
   return `${c.path}:${c.line} ${sign}`;
 }
 
-/** One block per new comment: «address — text», context lines below it. */
+/** One block per new comment: «address — text»; the diff window follows, separated by a blank line. */
 export function formatDelta(
   added: string[],
   fresh: Map<string, Comment>,
@@ -32,9 +32,10 @@ export function formatDelta(
 }
 
 /**
- * One block per comment: «address [author time]», text, context lines.
- * With a label, the session header is on top (label, comment count); with
- * no comments the header is still printed — the session does not vanish.
+ * One block per comment: «address [author time]», text; the diff window
+ * follows, separated by a blank line. With a label, the session header is on
+ * top (label, comment count); with no comments the header is still printed —
+ * the session does not vanish.
  */
 export function formatListing(
   comments: Comment[],
@@ -69,5 +70,5 @@ function withContext(
   contexts: Map<string, string[]> | null | undefined,
 ): string {
   if (!contexts || !contexts.has(c.id)) return body;
-  return `${body}\n${contexts.get(c.id)!.join("\n")}`;
+  return `${body}\n\n${contexts.get(c.id)!.join("\n")}`;
 }

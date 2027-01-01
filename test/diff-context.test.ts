@@ -137,18 +137,18 @@ describe("hunkFor", () => {
       line: "6",
       side: "new",
       expected: [
-        "    @@ -3,8 +3,9 @@ l2",
-        "     l3",
-        "     l4",
-        "     l5",
-        "    -l6",
-        "    -l7",
-        "    >> +x",
-        "    +y",
-        "    +z",
-        "     l8",
-        "     l9",
-        "     l10",
+        "@@ -3,8 +3,9 @@ l2",
+        " l3",
+        " l4",
+        " l5",
+        "-l6",
+        "-l7",
+        ">> +x",
+        "+y",
+        "+z",
+        " l8",
+        " l9",
+        " l10",
       ],
     },
     {
@@ -156,18 +156,18 @@ describe("hunkFor", () => {
       line: "6",
       side: "old",
       expected: [
-        "    @@ -3,8 +3,9 @@ l2",
-        "     l3",
-        "     l4",
-        "     l5",
-        "    >> -l6",
-        "    -l7",
-        "    +x",
-        "    +y",
-        "    +z",
-        "     l8",
-        "     l9",
-        "     l10",
+        "@@ -3,8 +3,9 @@ l2",
+        " l3",
+        " l4",
+        " l5",
+        ">> -l6",
+        "-l7",
+        "+x",
+        "+y",
+        "+z",
+        " l8",
+        " l9",
+        " l10",
       ],
     },
     {
@@ -175,18 +175,18 @@ describe("hunkFor", () => {
       line: "4",
       side: "new",
       expected: [
-        "    @@ -3,8 +3,9 @@ l2",
-        "     l3",
-        "    >>  l4",
-        "     l5",
-        "    -l6",
-        "    -l7",
-        "    +x",
-        "    +y",
-        "    +z",
-        "     l8",
-        "     l9",
-        "    ...",
+        "@@ -3,8 +3,9 @@ l2",
+        " l3",
+        ">>  l4",
+        " l5",
+        "-l6",
+        "-l7",
+        "+x",
+        "+y",
+        "+z",
+        " l8",
+        " l9",
+        "...",
       ],
     },
   ];
@@ -206,12 +206,12 @@ describe("hunkFor", () => {
     const revs = diffRevs(rangeSession(repo, c2, "big.txt", "20"))!;
     const block = await hunkFor(revs, "big.txt", "20", "new");
     const expected = [
-      "    @@ -0,0 +1,40 @@",
-      "    ...",
-      ...lines.slice(11, 19).map((l) => `    +${l}`),
-      "    >> +b20",
-      ...lines.slice(20, 28).map((l) => `    +${l}`),
-      "    ...",
+      "@@ -0,0 +1,40 @@",
+      "...",
+      ...lines.slice(11, 19).map((l) => `+${l}`),
+      ">> +b20",
+      ...lines.slice(20, 28).map((l) => `+${l}`),
+      "...",
     ];
     expect(block).toEqual(expected);
   });
@@ -236,10 +236,10 @@ describe("hunkFor", () => {
     const c1 = await commitFile(repo, "a.txt", ["a1", "a2", "a3"], "root");
     const revs = diffRevs(rangeSession(repo, c1, "a.txt", "2"))!;
     expect(await hunkFor(revs, "a.txt", "2", "new")).toEqual([
-      "    @@ -0,0 +1,3 @@",
-      "    +a1",
-      "    >> +a2",
-      "    +a3",
+      "@@ -0,0 +1,3 @@",
+      "+a1",
+      ">> +a2",
+      "+a3",
     ]);
   });
 
@@ -250,9 +250,9 @@ describe("hunkFor", () => {
     const path = `Commit Message (${c1.slice(0, 7)})`;
     const revs = diffRevs(rangeSession(repo, c1, path, "3"))!;
     expect(await hunkFor(revs, path, "3", "new")).toEqual([
-      "     subject line",
-      "     ",
-      "    >>  body line",
+      "subject line",
+      "",
+      ">> body line",
     ]);
   });
 
@@ -294,12 +294,12 @@ describe("hunkFor", () => {
     const head = await headRev(repo);
     const revs = diffRevs(rangeSession(repo, head, "gone.txt"))!;
     expect(await hunkFor(revs, "gone.txt", "2", "old")).toEqual([
-      "    @@ -1,5 +0,0 @@",
-      "    -g1",
-      "    >> -g2",
-      "    -g3",
-      "    -g4",
-      "    -g5",
+      "@@ -1,5 +0,0 @@",
+      "-g1",
+      ">> -g2",
+      "-g3",
+      "-g4",
+      "-g5",
     ]);
     await expect(hunkFor(revs, "gone.txt", "2", "new")).rejects.toThrow("line 2 not found");
   });
@@ -324,11 +324,11 @@ describe("hunkFor", () => {
     const head = await headRev(repo);
     const revs = diffRevs(rangeSession(repo, head, "n.txt"))!;
     expect(await hunkFor(revs, "n.txt", "2", "new")).toEqual([
-      "    @@ -1,3 +1,3 @@",
-      "    -ok",
-      "    +OK",
-      "    >>  \ufffd\ufffd bad",
-      "     rest",
+      "@@ -1,3 +1,3 @@",
+      "-ok",
+      "+OK",
+      ">>  \ufffd\ufffd bad",
+      " rest",
     ]);
   });
 });
@@ -349,7 +349,7 @@ describe("buildContexts", () => {
       comment({ id: "c1", path: "src/a.py", line: "1", side: "new" }),
     ]);
     expect(contexts.get("c1")).toEqual([
-      "    error: failed to rebuild diff context for src/a.py:1 +: line 1 not found in the diff: 'src/a.py'",
+      "error: failed to rebuild diff context for src/a.py:1 +: line 1 not found in the diff: 'src/a.py'",
     ]);
   });
 
@@ -361,7 +361,7 @@ describe("buildContexts", () => {
       comment({ id: "c1", path: "src/a.py", line: "6", side: null }),
     ]);
     expect(contexts.get("c1")).toEqual([
-      "    error: failed to rebuild diff context for src/a.py:6 +: side must be 'new' or 'old': null",
+      "error: failed to rebuild diff context for src/a.py:6 +: side must be 'new' or 'old': null",
     ]);
   });
 

@@ -112,11 +112,11 @@ export async function sessionRevs(
 /**
  * Context lines around the `line` of the `side`.
  *
- * Rendering: 4-space indent, `>>` marker on the anchor line, offset on each
- * side of the anchor up to MAX_ANCHOR_WINDOW lines (truncation marked with
- * `...`). A hunk starts with the `@@` header (it gives the line numbers);
- * the synthetic commit message has no header. All failures are
- * DiffContextError.
+ * Rendering: the `>>` marker on the anchor line, offset on each side of the
+ * anchor up to MAX_ANCHOR_WINDOW lines (truncation marked with `...`). A
+ * hunk starts with the `@@` header (it gives the line numbers); the
+ * synthetic commit message has no header. The block follows the comment
+ * separated by a blank line. All failures are DiffContextError.
  */
 export async function hunkFor(
   revs: DiffRevs,
@@ -168,7 +168,7 @@ export async function buildContexts(
     } catch (e) {
       if (!(e instanceof DiffContextError)) throw e;
       contexts.set(c.id, [
-        `    ${ERROR_PREFIX} for ${anchor(c)}: ${e.message}`,
+        `${ERROR_PREFIX} for ${anchor(c)}: ${e.message}`,
       ]);
     }
   }
@@ -182,7 +182,7 @@ async function commitMessageBlock(
   lineNo: number,
 ): Promise<string[]> {
   const text = await git(revs, ["log", "-1", "--format=%B", shortSha], "log");
-  const body = splitLines(text.replace(/\n+$/, "")).map((raw) => ` ${raw}`);
+  const body = splitLines(text.replace(/\n+$/, ""));
   if (lineNo < 1 || lineNo > body.length) {
     throw new DiffContextError(
       `line ${lineNo} not found in the commit message: ${shortSha}`,
@@ -318,20 +318,21 @@ function anchorIndex(
 /**
  * Block: the header (if the hunk has one) and the window around the anchor.
  *
- * Offset on each side of the anchor up to MAX_ANCHOR_WINDOW lines;
- * truncation is marked with `...`, the full hunk boundaries are visible in
- * the `@@` header.
+ * Offset on each side of the anchor up to MAX_ANCHOR_WINDOW lines; the
+ * `>>` marker stands on the anchor line, truncation is marked with `...`,
+ * the full hunk boundaries are visible in the `@@` header. The block is
+ * meant to follow the comment separated by a blank line.
  */
 function renderWindow(header: string | null, body: string[], idx: number): string[] {
-  const block: string[] = header !== null ? [`    ${header}`] : [];
+  const block: string[] = header !== null ? [header] : [];
   const first = Math.max(0, idx - MAX_ANCHOR_WINDOW);
   const last = Math.min(body.length, idx + MAX_ANCHOR_WINDOW + 1);
-  if (first > 0) block.push("    ...");
+  if (first > 0) block.push("...");
   for (let i = first; i < last; i += 1) {
     const marker = i === idx ? ">> " : "";
-    block.push(`    ${marker}${body[i]}`);
+    block.push(`${marker}${body[i]}`);
   }
-  if (last < body.length) block.push("    ...");
+  if (last < body.length) block.push("...");
   return block;
 }
 

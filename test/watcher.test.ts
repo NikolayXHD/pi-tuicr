@@ -75,7 +75,7 @@ async function harness(
           if (options.slowContextsMs !== undefined) {
             await new Promise((resolve) => setTimeout(resolve, options.slowContextsMs));
           }
-          return new Map(comments.map((c) => [c.id, ["    ctx"]]));
+          return new Map(comments.map((c) => [c.id, ["ctx"]]));
         }
       : async () => new Map(),
   });
@@ -88,7 +88,7 @@ describe("Watcher", () => {
     const path = await writeSessionFile(dir, "s1.json", sessionData("src/a.py", "1", "new", "question"));
     const scenario = await harness([[{ pid: 1, slug: SLUG, path }]], { contexts: true });
     await scenario.watcher.tick();
-    expect(scenario.frames).toEqual([`${HEADER}\n\n[${LABEL}] src/a.py:1 + — question\n    ctx`]);
+    expect(scenario.frames).toEqual([`${HEADER}\n\n[${LABEL}] src/a.py:1 + — question\n\nctx`]);
   });
 
   it("when source unsupported then frame is bare", async () => {
