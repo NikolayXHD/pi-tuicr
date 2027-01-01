@@ -4,6 +4,20 @@
 A pi extension for [tuicr](https://github.com/NikolayXHD/tuicr) code review from a pi session. Watching starts with
 the session and lives exactly as long as the session does.
 
+## Workflow
+
+1. The agent works in a pi session inside a repository.
+2. The user opens a review of the work in the terminal: `tuicr` — the TUI
+   offers review targets (uncommitted changes, a commit range, a forge PR).
+   Comments on lines, ranges and files are written in the TUI.
+3. The pi session in the same directory watches the review automatically:
+   every new comment arrives in the chat as a "tuicr: new review comments"
+   message, and the agent reacts to it.
+4. The agent's reply lands in tuicr as a draft comment on the review
+   (inside — `tuicr review add`), next to the code under discussion.
+5. The user reads and continues the discussion in the tuicr TUI — the
+   correspondence sits next to the code, and the chat stays free of it.
+
 ## What it does
 
 - **Watches** the open tuicr reviews of the current directory (session files
