@@ -13,8 +13,8 @@ the session and lives exactly as long as the session does.
 3. The pi session in the same directory watches the review automatically:
    every new comment arrives in the chat as a "tuicr: new review comments"
    message, and the agent reacts to it.
-4. The agent's reply lands in tuicr as a draft comment on the review
-   (inside — `tuicr review add`), next to the code under discussion.
+4. The agent's reply appears in tuicr as a comment on the review, next to
+   the code under discussion.
 5. The user reads and continues the discussion in the tuicr TUI — the
    correspondence sits next to the code, and the chat stays free of it.
 
