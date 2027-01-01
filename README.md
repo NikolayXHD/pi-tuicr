@@ -42,7 +42,7 @@ Git source in `settings.json`:
 ```json
 {
   "packages": [
-    "git:git@github.com:NikolayXHD/pi-tuicr"
+    "https://github.com/NikolayXHD/pi-tuicr"
   ]
 }
 ```
