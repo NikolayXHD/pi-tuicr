@@ -1,4 +1,4 @@
-/** Sending a reply: review label, anchor, tuicr review add. */
+/** Sending a reply: the comment location as parameters, tuicr review add. */
 
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
@@ -7,8 +7,6 @@ import { REPLY_USERNAME, UsageError } from "./reviews.ts";
 
 const execFileAsync = promisify(execFile);
 
-const LABEL_RE = /^\[([^\]]+)\]\s+/;
-const ANCHOR_RE = /^(.+):(\d+)( [+-])?$/;
 /** `tuicr review list` output — all sessions of the directory; the default buffer is small. */
 const TUICR_MAX_BUFFER = 16 * 1024 * 1024;
 
@@ -17,16 +15,6 @@ export interface ReviewListEntry {
   slug: string;
   active?: boolean;
   updated_at?: string;
-}
-
-export interface Anchor {
-  path: string | null;
-  line: string | null;
-  side: string | null;
-}
-
-export interface Address extends Anchor {
-  label: string | null;
 }
 
 /** The result of a tuicr CLI call. */
@@ -70,31 +58,6 @@ const defaultRunner: TuicrRunner = async (argv, cwd, signal) => {
     };
   }
 };
-
-/**
- * Parsing of a delta address: '[label] anchor' or just an anchor.
- *
- * 'review' — a review comment; 'P:N' — a line comment; 'P' — a file comment.
- * A line address carries the diff sign after a space: 'P:N +' (added line)
- * or 'P:N -' (deleted line).
- */
-export function parseAddress(address: string): Address {
-  const labelMatch = LABEL_RE.exec(address);
-  const label = labelMatch ? labelMatch[1]! : null;
-  const rest = labelMatch ? address.slice(labelMatch[0].length) : address;
-  return { label, ...parseAnchor(rest) };
-}
-
-export function parseAnchor(address: string): Anchor {
-  if (address === "review") return { path: null, line: null, side: null };
-  const m = ANCHOR_RE.exec(address);
-  if (m) {
-    const sign = (m[3] ?? "").trim();
-    const side = sign === "-" ? "old" : sign === "+" ? "new" : null;
-    return { path: m[1]!, line: m[2]!, side };
-  }
-  return { path: address, line: null, side: null };
-}
 
 /**
  * Review slug by label; without a label — the single open one (or the
@@ -182,17 +145,37 @@ export async function reviewList(
   );
 }
 
-/** One reply to a review by address (with a label or without). */
+/** The location of a comment in a review, taken from the first line of its message. */
+export interface ReplyTarget {
+  label?: string;
+  path?: string;
+  line?: number;
+  side?: "new" | "old";
+}
+
+/** One reply to a review comment; the location comes as separate parameters. */
 export async function runReply(
-  address: string,
+  target: ReplyTarget,
   text: string,
   cwd: string,
   signal: AbortSignal | undefined = undefined,
   runner: TuicrRunner = defaultRunner,
 ): Promise<TuicrProcResult> {
-  const { label, path, line, side } = parseAddress(address);
-  const slug = resolveReplySlug(await reviewList(cwd, runner), label);
-  const argv = replyArgv(slug, path, line, side, text);
+  const { label, path, line, side } = target;
+  if (side !== undefined && line === undefined) {
+    throw new UsageError("side requires line");
+  }
+  if (line !== undefined && path === undefined) {
+    throw new UsageError("line requires path");
+  }
+  const slug = resolveReplySlug(await reviewList(cwd, runner), label ?? null);
+  const argv = replyArgv(
+    slug,
+    path ?? null,
+    line !== undefined ? String(line) : null,
+    side ?? null,
+    text,
+  );
   return runner(argv, cwd, signal);
 }
 

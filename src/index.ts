@@ -66,18 +66,38 @@ export default function (pi: ExtensionAPI): void {
     name: "tuicr_reply",
     label: "Tuicr reply",
     description:
-      "Send a reply to a tuicr review comment. The address is the first line of the comment message (it starts with \"tuicr: \"), up to « — »; in the tuicr_list output it ends before \" \". Review label, path, line number and + or - sign — all part of the address.",
+      "Send a reply to a tuicr review comment. The comment location comes from the first line of its message: «tuicr: [label] path:line ± — comment text». Pass the location as label/path/line/side parameters and the reply text in text.",
     parameters: Type.Object({
-      address: Type.String({
-        description:
-          "Comment address from the comment message (starting with \"tuicr: \") or the tuicr_list output, e.g.: '[label] src/a.py:12 +', '[label] src/a.py:30 -', '[label] src/a.py', '[label] review'",
-      }),
+      label: Type.Optional(
+        Type.String({
+          description:
+            "Review label — the text in brackets in the first line of the comment message; omit when there is exactly one review in the directory",
+        }),
+      ),
+      path: Type.Optional(
+        Type.String({
+          description:
+            "Path of the commented file — the part before the colon in the first line; omit for a whole-review comment",
+        }),
+      ),
+      line: Type.Optional(
+        Type.Number({
+          description:
+            "Line number — the number after the colon in the first line; omit for a file-level comment",
+        }),
+      ),
+      side: Type.Optional(
+        Type.Union([Type.Literal("new"), Type.Literal("old")], {
+          description:
+            "Side of the commented line: new for an added line (+ in the message), old for a deleted line (-)",
+        }),
+      ),
       text: Type.String({ description: "Reply text" }),
     }),
     promptGuidelines: [
-      "Each tuicr review comment arrives in the chat as its own message: the first line is «tuicr: <address> — <comment text>» (for a line comment the address includes the review label, path, line number and + or - sign); below it, separated by a blank line, is the code context, not part of the address.",
-      "Reply via tuicr_reply: the address is the first line of the block without the comment text (up to « — » in the message or up to \" \" in tuicr_list), do not change the label, path, line number and sign; the reply text goes in text.",
-      "An address without a label is accepted only when there is exactly one review in the directory.",
+      "Each tuicr review comment arrives in the chat as its own message: the first line is «tuicr: [label] path:line ± — comment text»; below it, separated by a blank line, is the code context.",
+      "Reply via tuicr_reply: pass the comment location as parameters — label (the text in brackets), path, line, side (new for +, old for -) — and the reply text in text.",
+      "Omit label when there is exactly one review in the directory; omit path, line and side for a whole-review comment; omit line and side for a file comment.",
       "Do not duplicate the reply in the chat: explanatory prose and retelling of the review correspondence are not needed.",
       "An \"error: …\" line means the code context could not be obtained: tell the user about it.",
       "Write the reply text clearly: each thesis in its own paragraph.",
@@ -85,7 +105,12 @@ export default function (pi: ExtensionAPI): void {
     ],
     async execute(_toolCallId, params, signal, _onUpdate, ctx) {
       try {
-        const result = await runReply(params.address, params.text, ctx.cwd, signal);
+        const result = await runReply(
+          { label: params.label, path: params.path, line: params.line, side: params.side },
+          params.text,
+          ctx.cwd,
+          signal,
+        );
         if (result.code !== 0) {
           const detail = [result.stderr, `tuicr review add: exit code ${result.code}`]
             .filter(Boolean)
@@ -97,11 +122,19 @@ export default function (pi: ExtensionAPI): void {
           };
         }
         const stdout = result.stdout.trim();
+        const location: string[] = [];
+        if (params.label) location.push(`[${params.label}]`);
+        if (params.path) {
+          let where = params.path;
+          if (params.line !== undefined) where += `:${params.line}`;
+          if (params.side) where += params.side === "new" ? " +" : " -";
+          location.push(where);
+        }
         return {
           content: [
             {
               type: "text",
-              text: `Reply sent to review: ${params.address}` +
+              text: `Reply sent to review: ${location.join(" ")}` +
                 (stdout ? `\n\n${stdout}` : ""),
             },
           ],

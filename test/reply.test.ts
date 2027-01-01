@@ -1,8 +1,6 @@
 import { describe, expect, it } from "vitest";
 
 import {
-  parseAddress,
-  parseAnchor,
   replyArgv,
   resolveReplySlug,
   reviewList,
@@ -14,33 +12,6 @@ import { UsageError } from "../src/reviews.ts";
 
 const LOCAL_A = "owner/repo@main/commits/aaa1111..aaa1111";
 const LOCAL_B = "owner/repo@main/worktree/bbb2222";
-
-describe("parseAnchor", () => {
-  const cases: [string, { path: string | null; line: string | null; side: string | null }][] = [
-    ["review", { path: null, line: null, side: null }],
-    ["src/a.py:12 +", { path: "src/a.py", line: "12", side: "new" }],
-    ["src/a.py:30 -", { path: "src/a.py", line: "30", side: "old" }],
-    ["src/a.py", { path: "src/a.py", line: null, side: null }],
-    ["weird:name", { path: "weird:name", line: null, side: null }],
-    ["a/b/c.py:1", { path: "a/b/c.py", line: "1", side: null }],
-  ];
-  it.each(cases)("when address has form %s then anchor splits it", (address, expected) => {
-    expect(parseAnchor(address)).toEqual(expected);
-  });
-});
-
-describe("parseAddress", () => {
-  const cases: [string, { label: string | null; path: string | null; line: string | null; side: string | null }][] = [
-    ["[main/commits/a..b] src/a.py:12 +", { label: "main/commits/a..b", path: "src/a.py", line: "12", side: "new" }],
-    ["src/a.py:12 +", { label: null, path: "src/a.py", line: "12", side: "new" }],
-    ["[main/worktree/abc1234] review", { label: "main/worktree/abc1234", path: null, line: null, side: null }],
-    ["[main/staged/abc1234] src/a.py", { label: "main/staged/abc1234", path: "src/a.py", line: null, side: null }],
-    ["review", { label: null, path: null, line: null, side: null }],
-  ];
-  it.each(cases)("when address has form %s then label splits off", (address, expected) => {
-    expect(parseAddress(address)).toEqual(expected);
-  });
-});
 
 describe("replyArgv", () => {
   const cases = [
@@ -179,7 +150,7 @@ describe("runReply", () => {
       add: { code: 0, stdout: "ok" },
     });
     const result = await runReply(
-      "[main/commits/aaa1111..aaa1111] src/a.py:12 +",
+      { label: "main/commits/aaa1111..aaa1111", path: "src/a.py", line: 12, side: "new" },
       "text",
       "/session/cwd",
       controller.signal,
@@ -191,6 +162,23 @@ describe("runReply", () => {
       expect(call[1]).toBe("/session/cwd");
     }
     expect(runner.calls[1]![2]).toBe(controller.signal);
+    expect(runner.calls[1]![0]).toEqual([
+      "tuicr", "review", "add", "--session", LOCAL_A,
+      "--target-file", "src/a.py", "--line", "12", "--side", "new",
+      "--username", "pi", "--", "text",
+    ]);
+  });
+
+  it("when replying to a whole review then location flags are omitted", async () => {
+    const runner = runnerSequence({
+      list: { code: 0, stdout: activeList },
+      add: { code: 0, stdout: "ok" },
+    });
+    await runReply({ label: "main/commits/aaa1111..aaa1111" }, "text", "/cwd", undefined, runner);
+    expect(runner.calls[1]![0]).toEqual([
+      "tuicr", "review", "add", "--session", LOCAL_A,
+      "--username", "pi", "--", "text",
+    ]);
   });
 
   it("when tuicr returns nonzero code then result carries it", async () => {
@@ -198,8 +186,22 @@ describe("runReply", () => {
       list: { code: 0, stdout: activeList },
       add: { code: 1, stderr: "review not found" },
     });
-    const result = await runReply("review", "text", "/cwd", undefined, runner);
+    const result = await runReply({ path: "src/a.py" }, "text", "/cwd", undefined, runner);
     expect(result.code).toBe(1);
     expect(result.stderr).toBe("review not found");
+  });
+
+  it("when side is given without line then usage error", async () => {
+    const runner: TuicrRunner = async () => ({ code: 0, stdout: "", stderr: "" });
+    await expect(
+      runReply({ path: "src/a.py", side: "new" }, "text", "/cwd", undefined, runner),
+    ).rejects.toThrow("side requires line");
+  });
+
+  it("when line is given without path then usage error", async () => {
+    const runner: TuicrRunner = async () => ({ code: 0, stdout: "", stderr: "" });
+    await expect(
+      runReply({ line: 12 }, "text", "/cwd", undefined, runner),
+    ).rejects.toThrow("line requires path");
   });
 });

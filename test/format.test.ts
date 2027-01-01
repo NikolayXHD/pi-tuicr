@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 
 import { anchor, commentsWord, formatDelta, formatListing } from "../src/format.ts";
 import { extractComments, listComments, type Comment, type TuicrSession } from "../src/reviews.ts";
-import { parseAddress } from "../src/reply.ts";
 import {
   fileSession,
   lineSession,
@@ -173,29 +172,6 @@ describe("formatListing", () => {
       expect(header).toBe(`review [l]: ${word}`);
       expect(commentsWord(Number(n))).toBe(word.split(" ")[1]);
     }
-  });
-});
-
-describe("roundtrip delta → parseAddress", () => {
-  it("when blocks follow then head lines roundtrip through parseAddress", () => {
-    const label = "main/commits/aaa1111..aaa1111";
-    const first = comment({ id: "c1", path: "src/a.py", line: "12", side: "new", content: "one" });
-    const second = comment({ id: "c2", path: "src/b.py", line: "30", side: "old", content: "two" });
-    const contexts = new Map([
-      ["c1", ["@@ -9,7 +9,9 @@", ">> +b"]],
-      ["c2", ["error: …"]],
-    ]);
-    const message = formatDelta(
-      ["c1", "c2"],
-      new Map([["c1", first], ["c2", second]]),
-      contexts,
-      label,
-    );
-    const heads = message.split("\n").filter((line) => line.startsWith("["));
-    expect(heads.map((head) => parseAddress(head.split(" — ")[0]!))).toEqual([
-      { label, path: "src/a.py", line: "12", side: "new" },
-      { label, path: "src/b.py", line: "30", side: "old" },
-    ]);
   });
 });
 
