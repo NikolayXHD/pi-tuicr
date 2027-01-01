@@ -1,28 +1,29 @@
 <!-- rumdl-disable -->
 # pi-tuicr
 
-Расширение pi для работы с ревью [tuicr](https://github.com/NikolayXHD/tuicr)
-из pi-сессии. Наблюдение стартует вместе с сессией и живёт ровно столько,
-сколько живёт сессия.
+A pi extension for tuicr code review from a pi session. Watching starts with
+the session and lives exactly as long as the session does.
 
-## Что делает
+## What it does
 
-- **Наблюдает** за открытыми ревью tuicr текущего каталога (файлы сессий
-  `~/.local/share/tuicr/reviews/`) и шлёт в чат сообщения
-  «tuicr: новые комментарии ревью»: в каждом блоке первая строка — адрес
-  комментария (`[метка] путь:строка +` или `-`) и его текст, под ней —
-  окно диффа, собранное из git. Сессия простаивает — сообщение сразу запускает
-  ответ агента; агент занят — сообщение вплетается в текущую работу.
-- **Не требует напоминаний**: запуск и остановка наблюдателя привязаны к
-  событиям сессии (`session_start` / `session_shutdown`), список доставленных комментариев хранится на диске, поэтому `/reload` и resume не отправляют их повторно.
-- **Отвечает** на комментарии инструментом `tuicr_reply` (внутри —
-  `tuicr review add`), список комментариев даёт `tuicr_list`.
+- **Watches** the open tuicr reviews of the current directory (session files
+  under `~/.local/share/tuicr/reviews/`) and sends "tuicr: new review
+  comments" messages to the chat: in each block the first line is the comment
+  address (`[label] path:line +` or `-`) and its text, below it — the diff
+  window rebuilt from git. An idle session triggers the agent's reply
+  immediately; a busy agent weaves the message into its current work.
+- **Needs no reminders**: the watcher's start and stop are tied to session
+  events (`session_start` / `session_shutdown`), the list of delivered
+  comments is stored on disk, so `/reload` and resume do not resend them.
+- **Answers** review comments with the `tuicr_reply` tool (inside —
+  `tuicr review add`); the comment list is provided by `tuicr_list`.
 
-PR-ревью (сессии tuicr без `@` и метки в идентификаторе) не поддерживаются.
+PR reviews (tuicr sessions without `@` and a label in the identifier) are not
+supported.
 
-## Установка
+## Installation
 
-Git-источник в `settings.json`:
+Git source in `settings.json`:
 
 ```json
 {
@@ -32,9 +33,10 @@ Git-источник в `settings.json`:
 }
 ```
 
-Для разработки — путь к локальному каталогу репозитория вместо git-источника.
+For development — the path to the local repository directory instead of the
+git source.
 
-## Разработка
+## Development
 
 ```bash
 npm install
@@ -42,20 +44,20 @@ npm test        # vitest
 npm run check   # tsc --noEmit
 ```
 
-Проверить в живой сессии без установки: `pi -e ./src/index.ts`.
+Try it in a live session without installing: `pi -e ./src/index.ts`.
 
-## Структура
+## Structure
 
-| Модуль | Роль |
+| Module | Role |
 |---|---|
-| `src/index.ts` | расширение: жизненный цикл, инструменты, доставка |
-| `src/watcher.ts` | цикл наблюдения: карточки ревью, дельты |
-| `src/reviews.ts` | состояние tuicr: открытые ревью, файлы сессий, комментарии |
-| `src/diff-context.ts` | пересборка дифф-контекста через git |
-| `src/format.ts` | адреса, блоки дельт и списков, склонения |
-| `src/listing.ts` | порядок чтения комментариев |
-| `src/reply.ts` | разбор адреса, выбор сессии, вызов tuicr CLI |
-| `src/state.ts` | слепок доставленных комментариев на диске |
+| `src/index.ts` | extension: lifecycle, tools, delivery |
+| `src/watcher.ts` | watch loop: review cards, deltas |
+| `src/reviews.ts` | tuicr state: open reviews, session files, comments |
+| `src/diff-context.ts` | diff context rebuild via git |
+| `src/format.ts` | addresses, delta and list blocks |
+| `src/listing.ts` | comment reading order |
+| `src/reply.ts` | address parsing, session choice, tuicr CLI calls |
+| `src/state.ts` | delivered comments snapshot on disk |
 
-Протокол tuicr (формат файлов сессий, пересборка диффа, порядок чтения)
-описан в комментариях модулей и в тестах.
+The tuicr protocol (session file format, diff rebuild, reading order) is
+described in the module comments and in the tests.

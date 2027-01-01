@@ -3,14 +3,13 @@
 
 ## [0.1.0] - 2026-12-31
 
-- Наблюдение за открытыми ревью каталога: новые комментарии приходят в чат
-  сообщениями «tuicr: новые комментарии ревью» (при простое сразу запускается
-  ответ агента, при занятости сообщение вплетается в текущую работу).
-- Жизненный цикл наблюдателя привязан к сессии: `session_start` — запуск,
-  `session_shutdown` — остановка; перезапуск и resume не отправляют повторно
-  уже доставленные комментарии.
-- Инструменты `tuicr_list` (список комментариев) и `tuicr_reply` (ответ на
-  комментарий).
-- Сборка контекста диффа для строчных комментариев из git (`git diff -U3` по
-  границам ревью, корневой коммит против пустого дерева, синтетический
-  файл сообщения коммита).
+- Watching the open reviews of the directory: new comments arrive in the chat
+  as "tuicr: new review comments" messages (an idle session triggers the
+  agent's reply at once, a busy one weaves the message into its current work).
+- The watcher's lifecycle is tied to the session: `session_start` starts it,
+  `session_shutdown` stops it; restart and resume do not resend already
+  delivered comments.
+- Tools `tuicr_list` (comment list) and `tuicr_reply` (reply to a comment).
+- Diff context for line comments rebuilt from git (`git diff -U3` over the
+  review boundaries, root commit against the empty tree, synthetic commit
+  message file).

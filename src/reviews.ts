@@ -1,12 +1,13 @@
 /**
- * Доступ к состоянию tuicr: открытые ревью каталога, файлы сессий,
- * извлечение комментариев.
+ * Access to tuicr state: open reviews of the directory, session files,
+ * comment extraction.
  *
- * Ревью в каталоге может быть несколько: одно большое и параллельно
- * просмотр новых коммитов; у каждого своя сессия и своя метка. Записи одной
- * сессии (один slug) могут указывать на разные файлы. cwd pi-сессии —
- * каталог репозитория, который ревьюится; сессии отбираются строгим
- * равенством `repo_path`. PR-сессии (slug без `@`) — вне области расширения.
+ * A directory can hold several reviews: one large and, in parallel, a review
+ * of new commits; each has its own session and its own label. Entries of one
+ * session (one slug) may point at different files. The pi session's cwd is
+ * the directory of the repository under review; sessions are selected by
+ * strict `repo_path` equality. PR sessions (slug without `@`) are out of the
+ * extension's scope.
  */
 
 import { existsSync } from "node:fs";
@@ -31,14 +32,14 @@ export const defaultTuicrPaths: TuicrPaths = {
   revDir: join(homedir(), ".local/share/tuicr/reviews"),
 };
 
-/** Запись открытого ревью из active_sessions.json. */
+/** An open review entry from active_sessions.json. */
 export interface OpenSession {
   pid: number;
   slug: string;
   path: string;
 }
 
-/** Комментарий ревью в срезе для дельт и списков. */
+/** A review comment in the snapshot used for deltas and listings. */
 export interface Comment {
   id: string;
   path: string | null;
@@ -49,7 +50,7 @@ export interface Comment {
   createdAt: string;
 }
 
-/** Файл сессии tuicr (serde-модель инструмента); поля доступны не всегда. */
+/** A tuicr session file (the tool's serde model); fields are not always present. */
 export interface TuicrSession {
   repo_path?: unknown;
   diff_source?: unknown;
@@ -74,13 +75,13 @@ export function defaultPidAlive(pid: number): boolean {
 export function normPath(p: string): string {
   const expanded = p === "~" || p.startsWith("~/") ? join(homedir(), p.slice(1)) : p;
   const normalized = normalize(expanded);
-  // Как os.path.normpath: завершающий слэш отбрасывается, кроме корня
+  // Like os.path.normpath: a trailing slash is dropped, except for the root
   return normalized.length > 1 && normalized.endsWith("/")
     ? normalized.slice(0, -1)
     : normalized;
 }
 
-/** Записи сессий из active_sessions.json; любая неполадка — пустой список. */
+/** Session entries from active_sessions.json; any trouble — an empty list. */
 export async function readActiveSessions(
   paths: TuicrPaths = defaultTuicrPaths,
 ): Promise<OpenSession[]> {
@@ -116,7 +117,7 @@ export async function readActiveSessions(
   return entries;
 }
 
-/** repo_path из файла сессии, на который указывает запись; Null — не читается. */
+/** repo_path from the session file the entry points at; null — unreadable. */
 export async function repoPathOf(
   entry: OpenSession,
 ): Promise<string | null> {
@@ -130,10 +131,11 @@ export async function repoPathOf(
 }
 
 /**
- * Открытые локальные ревью каталога: repo_path строго равен cwd.
+ * Open local reviews of the directory: repo_path strictly equals cwd.
  *
- * Разные записи могут быть одним ревью (один slug, разные файлы) — это
- * разбирает `entriesBySlug`. PR-сессии (slug без `@`) — вне области.
+ * Different entries may be one review (one slug, different files) —
+ * `entriesBySlug` untangles them. PR sessions (slug without `@`) are out
+ * of scope.
  */
 export async function openSessions(
   cwd: string,
@@ -152,20 +154,21 @@ export async function openSessions(
   return open;
 }
 
-/** Прочитать и разобрать файл сессии; ошибка — на вызывающего. */
+/** Read and parse a session file; errors are the caller's problem. */
 export async function readSessionFile(path: string): Promise<TuicrSession> {
   const raw = await readFile(path, "utf8");
   const data: unknown = JSON.parse(raw);
   if (!asRecord(data)) {
-    throw new UsageError(`файл сессии ${path}: ожидался JSON-объект`);
+    throw new UsageError(`session file ${path}: expected a JSON object`);
   }
   return data as TuicrSession;
 }
 
 /**
- * Срез комментариев {id: комментарий}: строковые якори (files[P].line_comments[N]),
- * якоря файла (files[P].file_comments[]) и якоря ревью (review_comments[]);
- * комментарии автора `pi` исключаются, если не включены явно.
+ * Comment snapshot {id: comment}: line anchors (files[P].line_comments[N]),
+ * file anchors (files[P].file_comments[]) and review anchors
+ * (review_comments[]); comments by the `pi` author are excluded unless
+ * explicitly included.
  */
 export function extractComments(
   data: TuicrSession,
@@ -196,14 +199,14 @@ export function extractComments(
   return comments;
 }
 
-/** Все комментарии в порядке created_at, включая ответы агента. */
+/** All comments in created_at order, agent replies included. */
 export function listComments(data: TuicrSession): Comment[] {
   return [...extractComments(data, true).values()].sort((a, b) =>
     a.createdAt < b.createdAt ? -1 : a.createdAt > b.createdAt ? 1 : 0,
   );
 }
 
-/** Живые записи каталога по slug: у одного ревью может быть несколько. */
+/** Directory entries grouped by slug: one review may have several entries. */
 export function entriesBySlug(entries: OpenSession[]): Map<string, OpenSession[]> {
   const grouped = new Map<string, OpenSession[]>();
   for (const e of entries) {
@@ -214,13 +217,13 @@ export function entriesBySlug(entries: OpenSession[]): Map<string, OpenSession[]
   return grouped;
 }
 
-/** Метка ревью — часть локального slug после `@` (грамматика tuicr). */
+/** Review label — the part of a local slug after `@` (tuicr grammar). */
 export function reviewLabel(slug: string): string {
   const at = slug.lastIndexOf("@");
   return at === -1 ? slug : slug.slice(at + 1);
 }
 
-/** Самый свежий файл сессии для slug по REV/index.json; Null — нет записи. */
+/** Newest session file for a slug per REV/index.json; null — no entry. */
 export async function sessionPathForSlug(
   slug: string,
   paths: TuicrPaths = defaultTuicrPaths,
@@ -274,8 +277,8 @@ function recordComment(
 }
 
 /**
- * line_comments сопоставляет номер строки со списком комментариев; терпим к
- * одиночному комментарию или обычному списку вместо карты.
+ * line_comments maps a line number to a list of comments; tolerant of a
+ * single comment or a plain list instead of a map.
  */
 function asCommentList(items: unknown): unknown[] {
   if (items === null || typeof items !== "object") return [];

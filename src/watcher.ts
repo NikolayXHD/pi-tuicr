@@ -1,11 +1,11 @@
 /**
- * Цикл наблюдения: все открытые ревью каталога, дельты новых комментариев.
+ * The watch loop: all open reviews of the directory, deltas of new comments.
  *
- * Пока в каталоге открыты ревью, наблюдение читает их файлы сессий и шлёт
- * в pi-сессию блоки новых комментариев с меткой ревью. Жизненным циклом
- * владеет расширение: session_start запускает наблюдение, session_shutdown
- * останавливает. Состояние наблюдения (слепок доставленного) лежит на
- * диске — перезапуск не рассылает известное повторно.
+ * While reviews are open in the directory, the watch reads their session
+ * files and sends blocks of new comments with the review label to the pi
+ * session. The extension owns the lifecycle: session_start starts the watch,
+ * session_shutdown stops it. The watching state (the delivered snapshot)
+ * lies on disk — a restart does not resend the known.
  */
 
 import {
@@ -29,9 +29,9 @@ import { NotifyState, defaultStateDir, type SeenStore } from "./state.ts";
 
 const POLL_INTERVAL_MS = 1000;
 const MAX_CONSECUTIVE_READ_ERRORS = 10;
-/** Заголовки доставляемых сообщений: сообщение называет себя, иначе модель не связывает блок с инструкциями. */
-const DELTA_HEADER = "tuicr: новые комментарии ревью";
-const READ_ERROR_HEADER = "tuicr: ошибка чтения файла ревью";
+/** Headers of delivered messages: a message names itself, otherwise the model does not tie the block to the instructions. */
+const DELTA_HEADER = "tuicr: new review comments";
+const READ_ERROR_HEADER = "tuicr: review file read error";
 
 export interface WatcherOptions {
   cwd: string;
@@ -41,9 +41,9 @@ export interface WatcherOptions {
   deliver: (text: string) => void | Promise<void>;
   log?: (message: string) => void;
   pollIntervalMs?: number;
-  /** Точка инъекции для тестов: открытые ревью каталога. */
+  /** Test injection point: open reviews of the directory. */
   listOpenSessions?: (cwd: string, paths: TuicrPaths) => Promise<OpenSession[]>;
-  /** Точка инъекции для тестов: пересборка дифф-контекста. */
+  /** Test injection point: diff context rebuild. */
   buildContexts?: (
     revs: DiffRevs | null,
     comments: Comment[],
@@ -108,7 +108,7 @@ export class Watcher {
     }
   }
 
-  /** Следующий тик планируется после завершения текущего, чтобы тики не накладывались. */
+  /** The next tick is planned after the current one finishes, so ticks do not overlap. */
   private async loop(): Promise<void> {
     await this.tick();
     if (!this.stopped) {
@@ -116,7 +116,7 @@ export class Watcher {
     }
   }
 
-  /** Один цикл наблюдения; публичный метод — им управляют тесты. */
+  /** One watch cycle; a public method — the tests drive it. */
   async tick(): Promise<void> {
     if (this.stopped || this.ticking) return;
     this.ticking = true;
@@ -137,7 +137,7 @@ export class Watcher {
         await this.pollReview(card, grouped.get(slug)!);
       }
     } catch (e) {
-      this.log(`наблюдение: ошибка цикла — ${messageOf(e)}`);
+      this.log(`watch loop error: ${messageOf(e)}`);
     } finally {
       this.ticking = false;
     }
@@ -155,11 +155,11 @@ export class Watcher {
       } catch (e) {
         card.readErrors += 1;
         this.log(
-          `ревью ${card.slug}: файл ${entry.path} не читается (${card.readErrors}): ${messageOf(e)}`,
+          `review ${card.slug}: file ${entry.path} unreadable (${card.readErrors}): ${messageOf(e)}`,
         );
         if (card.readErrors === MAX_CONSECUTIVE_READ_ERRORS && !this.stopped) {
           await this.deliver(
-            `${READ_ERROR_HEADER}\n\n[${reviewLabel(card.slug)}] не удаётся прочитать файл ревью (${card.readErrors} раз подряд): ${messageOf(e)}`,
+            `${READ_ERROR_HEADER}\n\n[${reviewLabel(card.slug)}] cannot read the review file (${card.readErrors} times in a row): ${messageOf(e)}`,
           );
         }
         continue;

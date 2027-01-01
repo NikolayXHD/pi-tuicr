@@ -1,4 +1,4 @@
-/** Отправка ответа: метка ревью, якорь, tuicr review add. */
+/** Sending a reply: review label, anchor, tuicr review add. */
 
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
@@ -9,10 +9,10 @@ const execFileAsync = promisify(execFile);
 
 const LABEL_RE = /^\[([^\]]+)\]\s+/;
 const ANCHOR_RE = /^(.+):(\d+)( [+-])?$/;
-/** Вывод `tuicr review list` — все сессии каталога; дефолтный запас мал. */
+/** `tuicr review list` output — all sessions of the directory; the default buffer is small. */
 const TUICR_MAX_BUFFER = 16 * 1024 * 1024;
 
-/** Запись из `tuicr review list`. */
+/** An entry from `tuicr review list`. */
 export interface ReviewListEntry {
   slug: string;
   active?: boolean;
@@ -29,7 +29,7 @@ export interface Address extends Anchor {
   label: string | null;
 }
 
-/** Результат вызова tuicr CLI. */
+/** The result of a tuicr CLI call. */
 export interface TuicrProcResult {
   code: number;
   stdout: string;
@@ -37,8 +37,8 @@ export interface TuicrProcResult {
 }
 
 /**
- * Точка инъекции для тестов: вызов tuicr CLI в cwd сессии (не процесса
- * pi — при resume каталоги могут расходиться).
+ * Test injection point: the tuicr CLI is invoked in the session cwd (not the
+ * pi process cwd — on resume the directories may differ).
  */
 export type TuicrRunner = (
   argv: string[],
@@ -48,7 +48,7 @@ export type TuicrRunner = (
 
 const defaultRunner: TuicrRunner = async (argv, cwd, signal) => {
   const program = argv[0];
-  if (program === undefined) throw new UsageError("пустой argv tuicr");
+  if (program === undefined) throw new UsageError("empty tuicr argv");
   try {
     const proc = await execFileAsync(program, argv.slice(1), {
       cwd,
@@ -61,7 +61,7 @@ const defaultRunner: TuicrRunner = async (argv, cwd, signal) => {
     if (signal?.aborted) throw e;
     const err = e as { code?: unknown; stdout?: string; stderr?: string };
     if (typeof err.code !== "number") {
-      throw new UsageError(`не удалось запустить ${program}: ${messageOf(e)}`);
+      throw new UsageError(`failed to run ${program}: ${messageOf(e)}`);
     }
     return {
       code: err.code,
@@ -72,11 +72,11 @@ const defaultRunner: TuicrRunner = async (argv, cwd, signal) => {
 };
 
 /**
- * Разбор адреса дельты: '[метка] якорь' либо просто якорь.
+ * Parsing of a delta address: '[label] anchor' or just an anchor.
  *
- * 'review' — комментарий к ревью; 'P:N' — к строке; 'P' — к файлу.
- * Адрес строки несёт знак диффа после пробела: 'P:N +' (добавленная)
- * или 'P:N -' (удалённая).
+ * 'review' — a review comment; 'P:N' — a line comment; 'P' — a file comment.
+ * A line address carries the diff sign after a space: 'P:N +' (added line)
+ * or 'P:N -' (deleted line).
  */
 export function parseAddress(address: string): Address {
   const labelMatch = LABEL_RE.exec(address);
@@ -97,10 +97,12 @@ export function parseAnchor(address: string): Anchor {
 }
 
 /**
- * Slug ревью по метке; без метки — единственное открытое (или самое свежее).
+ * Review slug by label; without a label — the single open one (or the
+ * freshest).
  *
- * Метка сравнивается с хвостом slug'а строго (`endsWith('@' + метка)`):
- * метки содержат точки (диапазон ревизий), шаблоном их сравнивать нельзя.
+ * The label is compared with the tail of the slug strictly
+ * (`endsWith('@' + label)`): labels contain dots (revision ranges), they
+ * must not be compared as patterns.
  */
 export function resolveReplySlug(
   list: ReviewListEntry[],
@@ -110,16 +112,16 @@ export function resolveReplySlug(
     (e) => typeof e.slug === "string" && e.slug.includes("@"),
   );
   if (data.length === 0) {
-    throw new UsageError("нет локальных ревью в текущем каталоге");
+    throw new UsageError("no local reviews in the current directory");
   }
   if (label !== null && label !== undefined) {
     const matches = data.filter((e) => e.slug.endsWith(`@${label}`));
     if (matches.length === 1) return matches[0]!.slug;
     if (matches.length === 0) {
-      throw new UsageError(`метка ревью не найдена: '${label}'`);
+      throw new UsageError(`review label not found: '${label}'`);
     }
     throw new UsageError(
-      `метка ревью неуникальна: '${label}'\n` +
+      `review label is ambiguous: '${label}'\n` +
         matches.map((e) => `  ${e.slug}`).join("\n"),
     );
   }
@@ -127,8 +129,8 @@ export function resolveReplySlug(
   if (active.length === 1) return active[0]!.slug;
   if (active.length > 1) {
     throw new UsageError(
-      "несколько открытых ревью:\n" +
-        active.map((e) => `  ${e.slug} (обновлено ${e.updated_at})`).join("\n"),
+      "several open reviews:\n" +
+        active.map((e) => `  ${e.slug} (updated ${e.updated_at})`).join("\n"),
     );
   }
   const latest = data.reduce((best, e) =>
@@ -137,7 +139,7 @@ export function resolveReplySlug(
   return latest.slug;
 }
 
-/** Аргументы вызова `tuicr review add` по разобранному адресу. */
+/** Arguments of the `tuicr review add` call for a parsed address. */
 export function replyArgv(
   slug: string,
   path: string | null,
@@ -153,7 +155,7 @@ export function replyArgv(
   return argv;
 }
 
-/** Сессии каталога из `tuicr review list`. */
+/** Directory sessions from `tuicr review list`. */
 export async function reviewList(
   cwd: string,
   runner: TuicrRunner = defaultRunner,
@@ -161,7 +163,7 @@ export async function reviewList(
   const result = await runner(["tuicr", "review", "list"], cwd, undefined);
   if (result.code !== 0) {
     throw new UsageError(
-      `tuicr review list завершился с кодом ${result.code}` +
+      `tuicr review list exited with code ${result.code}` +
         (result.stderr ? `: ${result.stderr}` : ""),
     );
   }
@@ -169,7 +171,7 @@ export async function reviewList(
   try {
     data = JSON.parse(result.stdout);
   } catch (e) {
-    throw new UsageError(`tuicr review list: некорректный JSON: ${messageOf(e)}`);
+    throw new UsageError(`tuicr review list: invalid JSON: ${messageOf(e)}`);
   }
   if (!Array.isArray(data)) return [];
   return data.filter(
@@ -180,7 +182,7 @@ export async function reviewList(
   );
 }
 
-/** Одна реплика в ревью по адресу (с меткой или без неё). */
+/** One reply to a review by address (with a label or without). */
 export async function runReply(
   address: string,
   text: string,

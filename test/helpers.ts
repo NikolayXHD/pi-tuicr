@@ -1,7 +1,7 @@
 /**
- * Хелперы тестов: git-репозитории для пересборки диффа и сборщики файлов
- * сессий tuicr. Данные сценариев задаются явно, без вывода из деталей
- * реализации.
+ * Test helpers: git repositories for diff rebuild and tuicr session-file
+ * builders. Scenario data is set explicitly, not derived from implementation
+ * details.
  */
 
 import { execFile } from "node:child_process";
@@ -64,7 +64,7 @@ export async function makeRepo(dir: string): Promise<string> {
   return repo;
 }
 
-/** Два коммита: l1..l12 → l1..l5, x, y, z, l8..l12. */
+/** Two commits: l1..l12 → l1..l5, x, y, z, l8..l12. */
 export async function fixtureRepo(
   dir: string,
 ): Promise<{ repo: string; second: string }> {
@@ -80,7 +80,7 @@ export async function fixtureRepo(
   return { repo, second };
 }
 
-/** Сессия commit_range с одним line-комментарием (для diffRevs). */
+/** A commit_range session with one line comment (for diffRevs). */
 export function rangeSession(
   repo: string,
   commit: string,
@@ -113,7 +113,7 @@ export async function writeSessionFile(
   return path;
 }
 
-/** Файл сессии с одним line-комментарием; источник вне поддержки диффа. */
+/** A session file with one line comment; the source is outside diff support. */
 export function sessionData(
   path: string,
   line: string,
@@ -139,7 +139,7 @@ export function sessionData(
 export function makeLineComment(
   cid = "c1",
   author = "user",
-  content = "текст",
+  content = "text",
 ): Record<string, unknown> {
   return { id: cid, author, content };
 }

@@ -1,11 +1,11 @@
 /**
- * Форматирование дельт и списков комментариев: адреса-якоря, блоки,
- * русская плюрализация заголовка.
+ * Formatting of comment deltas and listings: anchor addresses, blocks,
+ * English pluralization of the header.
  */
 
 import type { Comment } from "./reviews.ts";
 
-/** Якорь комментария (без метки ревью): `путь:строка +` или `-`, `путь`, `review`. */
+/** Comment anchor (without the review label): `path:line +` or `-`, `path`, `review`. */
 export function anchor(c: Comment): string {
   if (c.path === null) return "review";
   if (c.line === null) return c.path;
@@ -13,7 +13,7 @@ export function anchor(c: Comment): string {
   return `${c.path}:${c.line} ${sign}`;
 }
 
-/** Один блок на новый комментарий: «адрес — текст», под ним строки контекста. */
+/** One block per new comment: «address — text», context lines below it. */
 export function formatDelta(
   added: string[],
   fresh: Map<string, Comment>,
@@ -32,9 +32,9 @@ export function formatDelta(
 }
 
 /**
- * Один блок на комментарий: «адрес [автор время]», текст, строки контекста.
- * С меткой — сверху заголовок сессии (метка, число комментариев);
- * комментариев нет — заголовок всё равно печатается, сессия не исчезает.
+ * One block per comment: «address [author time]», text, context lines.
+ * With a label, the session header is on top (label, comment count); with
+ * no comments the header is still printed — the session does not vanish.
  */
 export function formatListing(
   comments: Comment[],
@@ -50,17 +50,13 @@ export function formatListing(
   );
   const body = blocks.join("\n\n");
   if (!label) return body;
-  const header = `ревью [${label}]: ${comments.length} ${commentsWord(comments.length)}`;
+  const header = `review [${label}]: ${comments.length} ${commentsWord(comments.length)}`;
   return header + (body ? `\n\n${body}` : "");
 }
 
-/** Склонение «комментарий» под число: 1 / 2–4 / остальные. */
+/** Pluralization of «comment» by count: 1 / the rest. */
 export function commentsWord(n: number): string {
-  if (n % 10 === 1 && n % 100 !== 11) return "комментарий";
-  if (n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14)) {
-    return "комментария";
-  }
-  return "комментариев";
+  return n === 1 ? "comment" : "comments";
 }
 
 function labelPrefix(label: string | null | undefined): string {

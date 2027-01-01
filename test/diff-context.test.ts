@@ -75,7 +75,7 @@ describe("diffRevs", () => {
     ).toThrow(DiffContextError);
     expect(() =>
       diffRevs({ repo_path: "/r", diff_source: "telepathy" }),
-    ).toThrow("неизвестный источник");
+    ).toThrow("unknown diff source");
   });
 
   const invalidRanges: unknown[] = [[], "not-a-list", [123]];
@@ -125,7 +125,7 @@ describe("diffRevs", () => {
     });
     expect(result).toEqual({
       revs: null,
-      error: "ошибка: неизвестный источник диффа: 'pr'",
+      error: "error: unknown diff source: 'pr'",
     });
   });
 });
@@ -220,14 +220,14 @@ describe("hunkFor", () => {
     const dir = await tempDir();
     const { repo, second } = await fixtureRepo(dir);
     const revs = diffRevs(rangeSession(repo, second, "src/a.py", "1"))!;
-    await expect(hunkFor(revs, "src/a.py", "1", "new")).rejects.toThrow("строка 1 не найдена");
+    await expect(hunkFor(revs, "src/a.py", "1", "new")).rejects.toThrow("line 1 not found");
   });
 
   it("when file not in diff then error", async () => {
     const dir = await tempDir();
     const { repo, second } = await fixtureRepo(dir);
     const revs = diffRevs(rangeSession(repo, second, "other.py"))!;
-    await expect(hunkFor(revs, "other.py", "1", "new")).rejects.toThrow("не содержит hunk");
+    await expect(hunkFor(revs, "other.py", "1", "new")).rejects.toThrow("has no hunks");
   });
 
   it("when commit is root then content is added", async () => {
@@ -262,7 +262,7 @@ describe("hunkFor", () => {
     const c1 = await commitFile(repo, "a.txt", ["a1"], "");
     const path = `Commit Message (${c1.slice(0, 7)})`;
     const revs = diffRevs(rangeSession(repo, c1, path, "1"))!;
-    await expect(hunkFor(revs, path, "1", "new")).rejects.toThrow("не найдена в сообщении");
+    await expect(hunkFor(revs, path, "1", "new")).rejects.toThrow("not found in the commit message");
   });
 
   it("when commit message line missing then error", async () => {
@@ -271,7 +271,7 @@ describe("hunkFor", () => {
     const c1 = await commitFile(repo, "a.txt", ["a1"], "subject");
     const path = `Commit Message (${c1.slice(0, 7)})`;
     const revs = diffRevs(rangeSession(repo, c1, path, "9"))!;
-    await expect(hunkFor(revs, path, "9", "new")).rejects.toThrow("не найдена в сообщении");
+    await expect(hunkFor(revs, path, "9", "new")).rejects.toThrow("not found in the commit message");
   });
 
   it("when file is binary then error", async () => {
@@ -280,7 +280,7 @@ describe("hunkFor", () => {
     await commitFile(repo, "b.bin", [Buffer.from("\x00one")], "one");
     const c2 = await commitFile(repo, "b.bin", [Buffer.from("\x00two")], "two");
     const revs = diffRevs(rangeSession(repo, c2, "b.bin"))!;
-    await expect(hunkFor(revs, "b.bin", "1", "new")).rejects.toThrow("не содержит hunk");
+    await expect(hunkFor(revs, "b.bin", "1", "new")).rejects.toThrow("has no hunks");
   });
 
   it("when file deleted then old side hunk and new side error", async () => {
@@ -301,19 +301,19 @@ describe("hunkFor", () => {
       "    -g4",
       "    -g5",
     ]);
-    await expect(hunkFor(revs, "gone.txt", "2", "new")).rejects.toThrow("строка 2 не найдена");
+    await expect(hunkFor(revs, "gone.txt", "2", "new")).rejects.toThrow("line 2 not found");
   });
 
   it("when side missing then error", async () => {
     const revs: DiffRevs = { repoPath: "/repo", baseCommit: "a^", headCommit: "a" };
-    await expect(hunkFor(revs, "a.py", "1", null)).rejects.toThrow("side должен быть");
+    await expect(hunkFor(revs, "a.py", "1", null)).rejects.toThrow("side must be");
   });
 
   it("when line not a number then error", async () => {
     const dir = await tempDir();
     const { repo, second } = await fixtureRepo(dir);
     const revs = diffRevs(rangeSession(repo, second))!;
-    await expect(hunkFor(revs, "src/a.py", "6x", "new")).rejects.toThrow("некорректный номер строки");
+    await expect(hunkFor(revs, "src/a.py", "6x", "new")).rejects.toThrow("invalid line number");
   });
 
   it("when diff has non-utf8 bytes then decode replacement", async () => {
@@ -349,7 +349,7 @@ describe("buildContexts", () => {
       comment({ id: "c1", path: "src/a.py", line: "1", side: "new" }),
     ]);
     expect(contexts.get("c1")).toEqual([
-      "    ошибка: не удалось собрать дифф-контекст для src/a.py:1 +: строка 1 не найдена в диффе: 'src/a.py'",
+      "    error: failed to rebuild diff context for src/a.py:1 +: line 1 not found in the diff: 'src/a.py'",
     ]);
   });
 
@@ -361,7 +361,7 @@ describe("buildContexts", () => {
       comment({ id: "c1", path: "src/a.py", line: "6", side: null }),
     ]);
     expect(contexts.get("c1")).toEqual([
-      "    ошибка: не удалось собрать дифф-контекст для src/a.py:6 +: side должен быть 'new' или 'old': null",
+      "    error: failed to rebuild diff context for src/a.py:6 +: side must be 'new' or 'old': null",
     ]);
   });
 

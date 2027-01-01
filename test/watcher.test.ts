@@ -10,7 +10,7 @@ import type { Comment, OpenSession } from "../src/reviews.ts";
 import type { DiffRevs } from "../src/diff-context.ts";
 import { sessionData, writeSessionFile } from "./helpers.ts";
 
-const HEADER = "tuicr: новые комментарии ревью";
+const HEADER = "tuicr: new review comments";
 const SLUG = "owner/repo@main/commits/aaa1111..aaa1111";
 const LABEL = "main/commits/aaa1111..aaa1111";
 const OTHER_SLUG = "owner/repo@main/worktree/bbb2222";
@@ -41,9 +41,8 @@ async function tempDir(): Promise<string> {
 }
 
 /**
- * Прогон цикла наблюдения: по одному набору открытых сессий на тик, дальше
- * пусто. Доставка собирается в frames; контексты — подменные, чтобы не
- * звать git.
+ * Driving the watch loop: one set of open sessions per tick, then empty.
+ * Deliveries collect in frames; contexts are substituted to avoid git.
  */
 async function harness(
   ticks: OpenSession[][],
@@ -86,38 +85,38 @@ async function harness(
 describe("Watcher", () => {
   it("when new comment then frame has label and context", async () => {
     const dir = await tempDir();
-    const path = await writeSessionFile(dir, "s1.json", sessionData("src/a.py", "1", "new", "вопрос"));
+    const path = await writeSessionFile(dir, "s1.json", sessionData("src/a.py", "1", "new", "question"));
     const scenario = await harness([[{ pid: 1, slug: SLUG, path }]], { contexts: true });
     await scenario.watcher.tick();
-    expect(scenario.frames).toEqual([`${HEADER}\n\n[${LABEL}] src/a.py:1 + — вопрос\n    ctx`]);
+    expect(scenario.frames).toEqual([`${HEADER}\n\n[${LABEL}] src/a.py:1 + — question\n    ctx`]);
   });
 
   it("when source unsupported then frame is bare", async () => {
     const dir = await tempDir();
-    const path = await writeSessionFile(dir, "s1.json", sessionData("src/a.py", "1", "new", "вопрос"));
+    const path = await writeSessionFile(dir, "s1.json", sessionData("src/a.py", "1", "new", "question"));
     const scenario = await harness([[{ pid: 1, slug: SLUG, path }]]);
     await scenario.watcher.tick();
-    expect(scenario.frames).toEqual([`${HEADER}\n\n[${LABEL}] src/a.py:1 + — вопрос`]);
+    expect(scenario.frames).toEqual([`${HEADER}\n\n[${LABEL}] src/a.py:1 + — question`]);
   });
 
   it("when two reviews have comments then frames are sorted by slug", async () => {
     const dir = await tempDir();
-    const a = await writeSessionFile(dir, "a.json", sessionData("src/a.py", "1", "new", "первый"));
-    const b = await writeSessionFile(dir, "b.json", sessionData("src/b.py", "2", "old", "второй", "c2"));
+    const a = await writeSessionFile(dir, "a.json", sessionData("src/a.py", "1", "new", "first"));
+    const b = await writeSessionFile(dir, "b.json", sessionData("src/b.py", "2", "old", "second", "c2"));
     const later: OpenSession = { pid: 2, slug: OTHER_SLUG, path: b };
     const earlier: OpenSession = { pid: 1, slug: SLUG, path: a };
     const scenario = await harness([[later, earlier]]);
     await scenario.watcher.tick();
     expect(scenario.frames).toEqual([
-      `${HEADER}\n\n[${LABEL}] src/a.py:1 + — первый`,
-      `${HEADER}\n\n[main/worktree/bbb2222] src/b.py:2 - — второй`,
+      `${HEADER}\n\n[${LABEL}] src/a.py:1 + — first`,
+      `${HEADER}\n\n[main/worktree/bbb2222] src/b.py:2 - — second`,
     ]);
   });
 
   it("when one slug has two files then both are read once", async () => {
     const dir = await tempDir();
-    const first = await writeSessionFile(dir, "a.json", sessionData("src/a.py", "1", "new", "первый"));
-    const second = await writeSessionFile(dir, "b.json", sessionData("src/b.py", "2", "new", "второй", "c2"));
+    const first = await writeSessionFile(dir, "a.json", sessionData("src/a.py", "1", "new", "first"));
+    const second = await writeSessionFile(dir, "b.json", sessionData("src/b.py", "2", "new", "second", "c2"));
     const scenario = await harness([
       [
         { pid: 1, slug: SLUG, path: first },
@@ -125,7 +124,7 @@ describe("Watcher", () => {
       ],
     ]);
     await scenario.watcher.tick();
-    expect(scenario.frames).toEqual([`${HEADER}\n\n[${LABEL}] src/a.py:1 + — первый\n[${LABEL}] src/b.py:2 + — второй`]);
+    expect(scenario.frames).toEqual([`${HEADER}\n\n[${LABEL}] src/a.py:1 + — first\n[${LABEL}] src/b.py:2 + — second`]);
     expect(scenario.store.updates).toEqual([SLUG]);
   });
 
@@ -136,9 +135,9 @@ describe("Watcher", () => {
     const entryA: OpenSession = { pid: 1, slug: SLUG, path: pathA };
     const entryB: OpenSession = { pid: 1, slug: SLUG, path: pathB };
     const writeA = async (withThird: boolean) => {
-      const first = { id: "c1", side: "new", author: "user", content: "первый" };
+      const first = { id: "c1", side: "new", author: "user", content: "first" };
       const comments = withThird
-        ? [first, { id: "c3", side: "new", author: "user", content: "третий" }]
+        ? [first, { id: "c3", side: "new", author: "user", content: "third" }]
         : [first];
       await writeFile(
         pathA,
@@ -153,7 +152,7 @@ describe("Watcher", () => {
       );
     };
     const writeB = async () => {
-      await writeFile(pathB, JSON.stringify(sessionData("src/b.py", "2", "new", "второй", "c2")), "utf8");
+      await writeFile(pathB, JSON.stringify(sessionData("src/b.py", "2", "new", "second", "c2")), "utf8");
     };
     await writeA(false);
     await writeB();
@@ -163,14 +162,14 @@ describe("Watcher", () => {
       [entryA, entryB],
     ]);
     await scenario.watcher.tick();
-    expect(scenario.frames).toEqual([`${HEADER}\n\n[${LABEL}] src/a.py:1 + — первый\n[${LABEL}] src/b.py:2 + — второй`]);
-    // тик 2: файл B временно не читается, файл A даёт новый комментарий
+    expect(scenario.frames).toEqual([`${HEADER}\n\n[${LABEL}] src/a.py:1 + — first\n[${LABEL}] src/b.py:2 + — second`]);
+    // tick 2: file B temporarily unreadable, file A gives a new comment
     await writeFile(pathB, "{broken", "utf8");
     await writeA(true);
     await scenario.watcher.tick();
     expect(scenario.frames).toHaveLength(2);
-    expect(scenario.frames[1]).toBe(`${HEADER}\n\n[${LABEL}] src/a.py:1 + — третий`);
-    // тик 3: B восстановлен — его комментарии уже доставлены, повторной дельты нет
+    expect(scenario.frames[1]).toBe(`${HEADER}\n\n[${LABEL}] src/a.py:1 + — third`);
+    // tick 3: B restored — its comments are already delivered, no second delta
     await writeB();
     await scenario.watcher.tick();
     expect(scenario.frames).toHaveLength(2);
@@ -178,33 +177,33 @@ describe("Watcher", () => {
 
   it("when tui restarts with same slug then no second delta", async () => {
     const dir = await tempDir();
-    const path = await writeSessionFile(dir, "s1.json", sessionData("src/a.py", "1", "new", "вопрос"));
+    const path = await writeSessionFile(dir, "s1.json", sessionData("src/a.py", "1", "new", "question"));
     const scenario = await harness([
       [{ pid: 1, slug: SLUG, path }],
       [{ pid: 2, slug: SLUG, path }],
     ]);
     await scenario.watcher.tick();
     await scenario.watcher.tick();
-    expect(scenario.frames).toEqual([`${HEADER}\n\n[${LABEL}] src/a.py:1 + — вопрос`]);
+    expect(scenario.frames).toEqual([`${HEADER}\n\n[${LABEL}] src/a.py:1 + — question`]);
   });
 
   it("when file unreadable then other review keeps working", async () => {
     const dir = await tempDir();
     const broken = join(dir, "broken.json");
     await writeFile(broken, "{not json", "utf8");
-    const good = await writeSessionFile(dir, "good.json", sessionData("src/a.py", "1", "new", "вопрос"));
+    const good = await writeSessionFile(dir, "good.json", sessionData("src/a.py", "1", "new", "question"));
     const brokenEntry: OpenSession = { pid: 2, slug: "owner/repo@main/commits/bbb2222..bbb2222", path: broken };
     const goodEntry: OpenSession = { pid: 1, slug: SLUG, path: good };
     const scenario = await harness(Array.from({ length: 12 }, () => [brokenEntry, goodEntry]));
     for (let i = 0; i < 12; i += 1) await scenario.watcher.tick();
     expect(scenario.frames).toHaveLength(2);
-    expect(scenario.frames[0]).toBe(`${HEADER}\n\n[${LABEL}] src/a.py:1 + — вопрос`);
-    expect(scenario.frames[1]).toContain("10 раз подряд");
+    expect(scenario.frames[0]).toBe(`${HEADER}\n\n[${LABEL}] src/a.py:1 + — question`);
+    expect(scenario.frames[1]).toContain("10 times in a row");
   });
 
   it("when ticks overlap then delivery happens once", async () => {
     const dir = await tempDir();
-    const path = await writeSessionFile(dir, "s1.json", sessionData("src/a.py", "1", "new", "вопрос"));
+    const path = await writeSessionFile(dir, "s1.json", sessionData("src/a.py", "1", "new", "question"));
     const scenario = await harness([[{ pid: 1, slug: SLUG, path }]], {
       contexts: true,
       slowContextsMs: 20,
@@ -217,18 +216,18 @@ describe("Watcher", () => {
 
   it("when deliver fails then state is kept and next tick retries", async () => {
     const dir = await tempDir();
-    const path = await writeSessionFile(dir, "s1.json", sessionData("src/a.py", "1", "new", "вопрос"));
+    const path = await writeSessionFile(dir, "s1.json", sessionData("src/a.py", "1", "new", "question"));
     const entries: OpenSession[] = [{ pid: 1, slug: SLUG, path }];
     const delivered: string[] = [];
     const scenario = await harness([entries, entries], {
       deliver: (text, call) => {
-        if (call === 1) throw new Error("сессия недоступна");
+        if (call === 1) throw new Error("session unavailable");
         delivered.push(text);
       },
     });
     await scenario.watcher.tick();
     expect(scenario.store.updates).toEqual([]);
-    expect(scenario.logs.join("\n")).toContain("сессия недоступна");
+    expect(scenario.logs.join("\n")).toContain("session unavailable");
     await scenario.watcher.tick();
     expect(scenario.store.updates).toEqual([SLUG]);
     expect(delivered).toHaveLength(1);
@@ -236,7 +235,7 @@ describe("Watcher", () => {
 
   it("when watcher stopped then tick delivers nothing", async () => {
     const dir = await tempDir();
-    const path = await writeSessionFile(dir, "s1.json", sessionData("src/a.py", "1", "new", "вопрос"));
+    const path = await writeSessionFile(dir, "s1.json", sessionData("src/a.py", "1", "new", "question"));
     const scenario = await harness([[{ pid: 1, slug: SLUG, path }]]);
     scenario.watcher.stop();
     await scenario.watcher.tick();
@@ -245,7 +244,7 @@ describe("Watcher", () => {
 
   it("when watcher started then first tick runs and stop halts the timer", async () => {
     const dir = await tempDir();
-    const path = await writeSessionFile(dir, "s1.json", sessionData("src/a.py", "1", "new", "вопрос"));
+    const path = await writeSessionFile(dir, "s1.json", sessionData("src/a.py", "1", "new", "question"));
     const frames: string[] = [];
     const watcher = new Watcher({
       cwd: dir,

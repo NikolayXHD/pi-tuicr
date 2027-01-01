@@ -38,7 +38,7 @@ function expectedComment(overrides: Record<string, unknown> = {}): Record<string
     line: null,
     side: null,
     author: "user",
-    content: "текст",
+    content: "text",
     createdAt: "",
     ...overrides,
   };
@@ -105,8 +105,8 @@ describe("extractComments", () => {
         "src/a.py": {
           line_comments: {
             "12": [
-              { id: "c1", author: "kolia", created_at: "2026-01-01T00:00:00Z", content: "первый" },
-              { id: "c2", author: "pi", created_at: "2026-01-02T00:00:00Z", content: "ответ" },
+              { id: "c1", author: "kolia", created_at: "2026-01-01T00:00:00Z", content: "first" },
+              { id: "c2", author: "pi", created_at: "2026-01-02T00:00:00Z", content: "reply" },
             ],
           },
         },
@@ -264,7 +264,7 @@ describe("readSessionFile", () => {
   it("when file is a json array then it raises", async () => {
     const { dir } = await tempPaths();
     const path = await writeSessionFile(dir, "arr.json", [1, 2]);
-    await expect(readSessionFile(path)).rejects.toThrow("ожидался JSON-объект");
+    await expect(readSessionFile(path)).rejects.toThrow("expected a JSON object");
   });
 });
 

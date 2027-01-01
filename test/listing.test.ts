@@ -45,7 +45,7 @@ describe("listingFor", () => {
     const path = await writeSessionFile(dir, "s.json", data);
     const out = await listingFor(SLUG, [{ pid: 1, slug: SLUG, path }], paths);
     const blocks = out.trim().split("\n\n");
-    expect(blocks[0]).toBe(`ревью [${LABEL}]: 6 комментариев`);
+    expect(blocks[0]).toBe(`review [${LABEL}]: 6 comments`);
     const heads = blocks.slice(1).map((block) => block.split("\n")[0]!);
     const anchors = heads.map((head) => head.split("] ")[1]!.split(" [")[0]!);
     expect(anchors).toEqual([
@@ -70,7 +70,7 @@ describe("listingFor", () => {
     };
     const path = await writeSessionFile(dir, "s.json", data);
     const out = await listingFor(SLUG, [{ pid: 1, slug: SLUG, path }], paths);
-    expect(out.trim()).toBe(`ревью [${LABEL}]: 0 комментариев`);
+    expect(out.trim()).toBe(`review [${LABEL}]: 0 comments`);
   });
 
   it("when session file is unreadable then warning is logged and listing continues", async () => {
@@ -94,7 +94,7 @@ describe("listingFor", () => {
       paths,
       (m) => warnings.push(m),
     );
-    expect(warnings.join("\n")).toContain("не читается");
+    expect(warnings.join("\n")).toContain("unreadable");
     expect(out).toContain("c1");
   });
 
@@ -115,7 +115,7 @@ describe("listingFor", () => {
       { pid: 1, slug: SLUG, path: second },
     ];
     const out = await listingFor(SLUG, entries, paths);
-    expect(out).toContain(`ревью [${LABEL}]: 2 комментария`);
+    expect(out).toContain(`review [${LABEL}]: 2 comments`);
     expect(out).toContain("c1");
     expect(out).toContain("c2");
   });
@@ -134,7 +134,7 @@ describe("runList", () => {
       "utf8",
     );
     const out = await runList(dir, { paths });
-    expect(out).toContain(`ревью [${LABEL}]: 1 комментарий`);
+    expect(out).toContain(`review [${LABEL}]: 1 comment`);
     expect(out).toContain("c1");
   });
 
@@ -156,7 +156,7 @@ describe("runList", () => {
       stderr: "",
     });
     const out = await runList("/cwd", { paths, runner });
-    expect(out).toContain(`ревью [${LABEL}]: 1 комментарий`);
+    expect(out).toContain(`review [${LABEL}]: 1 comment`);
     expect(out).toContain("c1");
   });
 
@@ -168,7 +168,7 @@ describe("runList", () => {
       stderr: "",
     });
     await expect(runList("/cwd", { paths, runner })).rejects.toThrow(
-      "не найден файл сессии",
+      "has no session file",
     );
   });
 });

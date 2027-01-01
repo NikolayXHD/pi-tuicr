@@ -1,10 +1,10 @@
 /**
- * Список комментариев: открытые ревью каталога; открытых нет — самое свежее.
+ * Comment listing: open reviews of the directory; none open — the freshest.
  *
- * Порядок — порядок чтения: файлы как в файле сессии, внутри файла строки
- * по возрастанию, комментарии на одном якоре по времени (тред читается
- * подряд), комментарии к файлу целиком — после его строк, к ревью целиком
- * — в конце.
+ * The order is the reading order: files as in the session file, lines within
+ * a file ascending, comments at one anchor by time (the thread reads in
+ * sequence), whole-file comments after its line comments, review-wide
+ * comments last.
  */
 
 import {
@@ -28,8 +28,8 @@ import { reviewList, resolveReplySlug, type TuicrRunner } from "./reply.ts";
 type ReadingKey = [number, number, number, string];
 
 /**
- * Блоки одного ревью: чтение по порядку, метка, контекст, ошибки.
- * Файлы, которые не читаются, пропускаются с записью в log.
+ * Blocks of one review: reading order, label, context, errors. Unreadable
+ * files are skipped with a record in log.
  */
 export async function listingFor(
   slug: string,
@@ -45,7 +45,7 @@ export async function listingFor(
     try {
       data = await readSessionFile(entry.path);
     } catch (e) {
-      log(`ревью ${slug}: файл ${entry.path} не читается: ${messageOf(e)}`);
+      log(`review ${slug}: file ${entry.path} unreadable: ${messageOf(e)}`);
       continue;
     }
     if (firstData === null) firstData = data;
@@ -76,8 +76,8 @@ export interface RunListOptions {
 }
 
 /**
- * Комментарии открытых ревью каталога, каждое со своей меткой; открытых нет —
- * список самого свежего ревью.
+ * Comments of the open reviews of the directory, each with its label; none
+ * open — the listing of the freshest review.
  */
 export async function runList(
   cwd: string,
@@ -90,7 +90,7 @@ export async function runList(
     const slug = resolveReplySlug(await reviewList(cwd, options.runner));
     const path = await sessionPathForSlug(slug, paths);
     if (path === null) {
-      throw new UsageError(`в индексе tuicr (index.json) не найден файл сессии для '${slug}'`);
+      throw new UsageError(`tuicr index (index.json) has no session file for '${slug}'`);
     }
     return listingFor(slug, [{ pid: 0, slug, path }], paths, log);
   }
@@ -103,7 +103,7 @@ export async function runList(
   return listings.join("\n\n");
 }
 
-/** Ключ порядка чтения: файл → строка → время комментария. */
+/** Reading order key: file → line → comment time. */
 function readingKey(c: Comment, filesOrder: Map<string, number>): ReadingKey {
   const created = c.createdAt;
   if (c.path === null) return [3, 0, 0, created];
@@ -112,7 +112,7 @@ function readingKey(c: Comment, filesOrder: Map<string, number>): ReadingKey {
   const trimmed = c.line.trim();
   if (!/^[+-]?\d+$/.test(trimmed)) {
     throw new UsageError(
-      `комментарий ${c.id}: некорректный номер строки: '${c.line}'`,
+      `comment ${c.id}: invalid line number: '${c.line}'`,
     );
   }
   return [1, rank, parseInt(trimmed, 10), created];
@@ -125,7 +125,7 @@ function compareReadingKeys(a: ReadingKey, b: ReadingKey): number {
   return a[3] < b[3] ? -1 : a[3] > b[3] ? 1 : 0;
 }
 
-/** Пути файлов в порядке файла сессии. */
+/** File paths in the order of the session file. */
 function sessionFilePaths(data: TuicrSession): string[] {
   const files = data.files;
   if (files === null || typeof files !== "object" || Array.isArray(files)) {

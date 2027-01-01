@@ -1,14 +1,14 @@
 /**
- * pi-tuicr — расширение для работы с ревью tuicr из pi-сессии.
+ * pi-tuicr — a pi extension for tuicr code review from a pi session.
  *
- * Жизненный цикл: `session_start` — запустить наблюдение за открытыми ревью
- * каталога, `session_shutdown` — остановить. Доставка дельт новых
- * комментариев: сессия простаивает — сообщение сразу запускает ответ
- * агента; агент занят — сообщение вплетается в текущую работу (steer).
+ * Lifecycle: `session_start` starts watching the open reviews of the
+ * directory, `session_shutdown` stops it. Delivery of new-comment deltas:
+ * an idle session triggers the agent's reply immediately; a busy agent gets
+ * the message woven into its current work (steer).
  *
- * Интерфейс: `tuicr_list` — список комментариев, `tuicr_reply` — ответ
- * на комментарий ревью. Протокол поведения агента — в promptGuidelines
- * инструментов.
+ * Interface: `tuicr_list` — the comment list, `tuicr_reply` — a reply to a
+ * review comment. The agent behaviour protocol lives in the tools'
+ * promptGuidelines.
  */
 
 import type { AgentToolResult, ExtensionAPI } from "@earendil-works/pi-coding-agent";
@@ -46,7 +46,7 @@ export default function (pi: ExtensionAPI): void {
     name: "tuicr_list",
     label: "Tuicr list",
     description:
-      "Комментарии всех открытых ревью tuicr текущего каталога (у каждого ревью своя метка). Если открытых ревью нет — комментарии самого свежего ревью.",
+      "Comments of all open tuicr reviews of the current directory (each review has its own label). If there are no open reviews — the comments of the freshest review.",
     parameters: Type.Object({}),
     async execute(_toolCallId, _params, _signal, _onUpdate, ctx) {
       try {
@@ -66,28 +66,28 @@ export default function (pi: ExtensionAPI): void {
     name: "tuicr_reply",
     label: "Tuicr reply",
     description:
-      "Отправить ответ на комментарий ревью tuicr. Адрес — часть первой строки блока комментария: до « — » в сообщении «tuicr: новые комментарии ревью» или до « [» в выводе tuicr_list. Метка ревью, путь, номер строки и знак + или - — всё входит в адрес.",
+      "Send a reply to a tuicr review comment. The address is part of the first line of the comment block: up to « — » in the \"tuicr: new review comments\" message or up to \" \" in the tuicr_list output. Review label, path, line number and + or - sign — all part of the address.",
     parameters: Type.Object({
       address: Type.String({
         description:
-          "Адрес комментария из сообщения «tuicr: новые комментарии ревью» или вывода tuicr_list, например: '[метка] src/a.py:12 +', '[метка] src/a.py:30 -', '[метка] src/a.py', '[метка] review'",
+          "Comment address from the \"tuicr: new review comments\" message or the tuicr_list output, e.g.: '[label] src/a.py:12 +', '[label] src/a.py:30 -', '[label] src/a.py', '[label] review'",
       }),
-      text: Type.String({ description: "Текст ответа" }),
+      text: Type.String({ description: "Reply text" }),
     }),
     promptGuidelines: [
-      "Комментарии ревью tuicr приходят в чат сообщениями «tuicr: новые комментарии ревью». В каждом блоке первая строка имеет вид «<адрес> — <текст комментария>» (для строчного комментария адрес включает метку ревью, путь, номер строки и знак + или -); строки под ней — контекст кода, не отдельные комментарии.",
-      "Отвечай через tuicr_reply: адрес — первая строка блока без текста комментария (до « — » в сообщении или до « [» в tuicr_list), метку, путь, номер строки и знак не меняй; текст ответа — в text.",
-      "Адрес без метки принимается, только когда в каталоге ровно одно ревью.",
-      "Не дублируй ответ в чате: пояснительная проза и пересказ переписки по ревью не нужны.",
-      "Строка «ошибка: …» означает, что контекст кода получить не удалось: расскажи пользователю.",
-      "Текст ответа пиши внятно: каждый тезис — в отдельном абзаце.",
-      "Правки кода по итогам ревью: сначала предложи решение, получи одобрение пользователя, потом вноси правки.",
+      "tuicr review comments arrive in the chat as \"tuicr: new review comments\" messages. In each block the first line has the form «<address> — <comment text>» (for a line comment the address includes the review label, path, line number and + or - sign); the lines below it are code context, not separate comments.",
+      "Reply via tuicr_reply: the address is the first line of the block without the comment text (up to « — » in the message or up to \" \" in tuicr_list), do not change the label, path, line number and sign; the reply text goes in text.",
+      "An address without a label is accepted only when there is exactly one review in the directory.",
+      "Do not duplicate the reply in the chat: explanatory prose and retelling of the review correspondence are not needed.",
+      "An \"error: …\" line means the code context could not be obtained: tell the user about it.",
+      "Write the reply text clearly: each thesis in its own paragraph.",
+      "Code fixes from a review: propose a solution first, get the user's approval, then make the changes.",
     ],
     async execute(_toolCallId, params, signal, _onUpdate, ctx) {
       try {
         const result = await runReply(params.address, params.text, ctx.cwd, signal);
         if (result.code !== 0) {
-          const detail = [result.stderr, `tuicr review add: код ${result.code}`]
+          const detail = [result.stderr, `tuicr review add: exit code ${result.code}`]
             .filter(Boolean)
             .join("\n");
           return {
@@ -101,7 +101,7 @@ export default function (pi: ExtensionAPI): void {
           content: [
             {
               type: "text",
-              text: `Ответ отправлен в ревью: ${params.address}` +
+              text: `Reply sent to review: ${params.address}` +
                 (stdout ? `\n\n${stdout}` : ""),
             },
           ],

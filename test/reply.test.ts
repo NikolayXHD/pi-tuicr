@@ -50,14 +50,14 @@ describe("replyArgv", () => {
     { name: "line_old_side", path: "src/a.py", line: "30", side: "old", tail: ["--target-file", "src/a.py", "--line", "30", "--side", "old"] },
   ];
   it.each(cases)("when anchor has form $name then argv carries its flags", ({ path, line, side, tail }) => {
-    expect(replyArgv("slug-x", path, line, side, "текст")).toEqual([
+    expect(replyArgv("slug-x", path, line, side, "text")).toEqual([
       "tuicr", "review", "add", "--session", "slug-x", ...tail,
-      "--username", "pi", "--", "текст",
+      "--username", "pi", "--", "text",
     ]);
   });
 
   it("when text has shell metachars then argv carries it verbatim", () => {
-    const text = "строка с 'кавычкой', `бэктиком`, $знаком\nи переносом";
+    const text = "line with 'quotes', `backticks`, $sign\nand a newline";
     expect(replyArgv("slug-x", null, null, null, text).at(-1)).toBe(text);
   });
 });
@@ -84,19 +84,19 @@ describe("resolveReplySlug", () => {
 
   it("when no sessions at all then resolve raises", () => {
     expect(() => resolveReplySlug([])).toThrow(UsageError);
-    expect(() => resolveReplySlug([])).toThrow("нет локальных ревью");
+    expect(() => resolveReplySlug([])).toThrow("no local reviews");
   });
 
   it("when only pr sessions then resolve raises", () => {
     expect(() => resolveReplySlug([entry("gh:agavra/tuicr/pr/125", { active: true })])).toThrow(
-      "нет локальных ревью",
+      "no local reviews",
     );
   });
 
   it("when several active sessions then resolve raises", () => {
     expect(() =>
       resolveReplySlug([entry(LOCAL_A, { active: true }), entry(LOCAL_B, { active: true })]),
-    ).toThrow("несколько открытых");
+    ).toThrow("several open");
   });
 
   it("when label matches then slug is resolved", () => {
@@ -111,7 +111,7 @@ describe("resolveReplySlug", () => {
   it("when label not found then resolve raises", () => {
     expect(() =>
       resolveReplySlug([entry(LOCAL_A, { active: true })], "main/commits/zzz9999..zzz9999"),
-    ).toThrow("метка ревью не найдена");
+    ).toThrow("review label not found");
   });
 
   it("when label is ambiguous then resolve raises", () => {
@@ -120,7 +120,7 @@ describe("resolveReplySlug", () => {
         [entry(LOCAL_A, { active: true }), entry(LOCAL_A, { active: false })],
         "main/commits/aaa1111..aaa1111",
       ),
-    ).toThrow("метка ревью неуникальна");
+    ).toThrow("review label is ambiguous");
   });
 
   it("when updated_at is equal then first slug wins", () => {
@@ -147,13 +147,13 @@ describe("reviewList", () => {
   it("when exit code is nonzero then error carries it", async () => {
     const runner: TuicrRunner = async () => ({ code: 2, stdout: "", stderr: "boom" });
     await expect(reviewList("/cwd", runner)).rejects.toThrow(
-      "tuicr review list завершился с кодом 2: boom",
+      "tuicr review list exited with code 2: boom",
     );
   });
 
   it("when stdout is not JSON then error is usage", async () => {
     const runner: TuicrRunner = async () => ({ code: 0, stdout: "{broken", stderr: "" });
-    await expect(reviewList("/cwd", runner)).rejects.toThrow("некорректный JSON");
+    await expect(reviewList("/cwd", runner)).rejects.toThrow("invalid JSON");
   });
 });
 
@@ -180,7 +180,7 @@ describe("runReply", () => {
     });
     const result = await runReply(
       "[main/commits/aaa1111..aaa1111] src/a.py:12 +",
-      "текст",
+      "text",
       "/session/cwd",
       controller.signal,
       runner,
@@ -196,10 +196,10 @@ describe("runReply", () => {
   it("when tuicr returns nonzero code then result carries it", async () => {
     const runner = runnerSequence({
       list: { code: 0, stdout: activeList },
-      add: { code: 1, stderr: "ревью не найдено" },
+      add: { code: 1, stderr: "review not found" },
     });
-    const result = await runReply("review", "текст", "/cwd", undefined, runner);
+    const result = await runReply("review", "text", "/cwd", undefined, runner);
     expect(result.code).toBe(1);
-    expect(result.stderr).toBe("ревью не найдено");
+    expect(result.stderr).toBe("review not found");
   });
 });

@@ -19,7 +19,7 @@ function comment(id: string): Comment {
     line: "1",
     side: "new",
     author: "user",
-    content: `текст ${id}`,
+    content: `text ${id}`,
     createdAt: "2026-01-01T00:00:00Z",
   };
 }
@@ -63,7 +63,7 @@ describe("NotifyState", () => {
     const warnings: string[] = [];
     const second = new NotifyState(base, "/tmp", "sess", (m) => warnings.push(m));
     expect(second.seen("slug")).toEqual(new Set());
-    expect(warnings.join("\n")).toContain("не прочитано");
+    expect(warnings.join("\n")).toContain("state not read");
   });
 
   it("when snapshot is not an object then baseline is empty without warning", async () => {

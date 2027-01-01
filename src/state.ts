@@ -1,10 +1,9 @@
 /**
- * Слепок наблюдения: какие комментарии ревью доставлены в сессию.
+ * Watching snapshot: which review comments have been delivered to the session.
  *
- * Файл ключуется парой «каталог + pi-сессия» и переживает /reload и resume
- * той же сессии: известные комментарии не рассылаются повторно. Наблюдение
- * на пару «каталог + сессия» запускает расширение — одно на сессию,
- * лок не нужен.
+ * The file is keyed by the pair «directory + pi session» and survives /reload
+ * and resume of the same session: known comments are not resent. The
+ * extension starts one watch per pair — no lock is needed.
  */
 
 import { createHash } from "node:crypto";
@@ -16,13 +15,13 @@ import type { Comment } from "./reviews.ts";
 
 export const defaultStateDir = join(homedir(), ".cache", "tuicr-notify");
 
-/** Ключ наблюдателя: каталог и целевая pi-сессия, к которой шлём. */
+/** Watch key: the directory and the target pi session the messages go to. */
 export function notifyKey(cwd: string, target: string): string {
   const raw = `${safeRealpath(cwd)}\0${target}`;
   return createHash("sha1").update(raw).digest("hex").slice(0, 16);
 }
 
-/** realpath терпим к отсутствующему каталогу: ключ нужен и до его создания. */
+/** realpath tolerates a missing directory: the key is needed before creation. */
 function safeRealpath(cwd: string): string {
   try {
     return realpathSync(cwd);
@@ -31,7 +30,7 @@ function safeRealpath(cwd: string): string {
   }
 }
 
-/** Хранилище слепка, общее для Watcher и тестов. */
+/** Snapshot store, shared by the Watcher and the tests. */
 export interface SeenStore {
   seen(slug: string): Set<string>;
   update(slug: string, snapshot: Map<string, Comment>): void;
@@ -51,7 +50,7 @@ export class NotifyState implements SeenStore {
     this.data = this.load();
   }
 
-  /** Комментарии этого ревью, доставленные до нас (по прошлым запускам). */
+  /** Comments of this review delivered before us (by previous runs). */
   seen(slug: string): Set<string> {
     const stored = this.data[slug];
     if (
@@ -64,7 +63,7 @@ export class NotifyState implements SeenStore {
     return new Set(Object.keys(stored));
   }
 
-  /** Запомнить слепок ревью после успешной отправки дельты. */
+  /** Remember the review snapshot after a delta was delivered successfully. */
   update(slug: string, snapshot: Map<string, Comment>): void {
     const plain: Record<string, unknown> = {};
     for (const [cid, comment] of snapshot) plain[cid] = { ...comment };
@@ -85,7 +84,7 @@ export class NotifyState implements SeenStore {
       data = JSON.parse(raw);
     } catch (e) {
       this.log(
-        `состояние не прочитано (${messageOf(e)}) — уже доставленные комментарии придут повторно`,
+        `state not read (${messageOf(e)}) — delivered comments will arrive again`,
       );
       return {};
     }
@@ -100,7 +99,7 @@ export class NotifyState implements SeenStore {
       mkdirSync(join(this.path, ".."), { recursive: true });
       writeFileSync(this.path, JSON.stringify(this.data));
     } catch (e) {
-      this.log(`состояние не записано (${messageOf(e)}) — защита от перезапуска потеряна`);
+      this.log(`state not written (${messageOf(e)}) — restart protection lost`);
     }
   }
 }

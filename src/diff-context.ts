@@ -1,17 +1,18 @@
 /**
- * Пересборка дифф-контекста line-комментариев ревью tuicr.
+ * Rebuilding the diff context of line comments of a tuicr review.
  *
- * TUI считает дифф из git на лету и в файл сессии его не пишет — только
- * якоря (path/line/side). Здесь пересобирается тот же источник:
- * `git diff -U3` по границам ревью (3 — дефолт git и libgit2, которым
- * пользуется TUI), плюс два случая, которые TUI обрабатывает сам:
+ * The TUI computes the diff from git on the fly and does not write it to
+ * the session file — only the anchors (path/line/side). Here the same
+ * source is rebuilt: `git diff -U3` over the review boundaries (3 — the
+ * default of git and libgit2, which the TUI uses), plus two cases the TUI
+ * handles itself:
  *
- * - корневой коммит (нет родителя) диффится с пустым деревом;
- * - синтетический файл `Commit Message (<sha>)` — это сообщение коммита.
+ * - a root commit (no parent) is diffed against the empty tree;
+ * - the synthetic file `Commit Message (<sha>)` — the commit message.
  *
- * Политика: непонятная ситуация — DiffContextError (строка «ошибка: …» в
- * сообщении), не тихая деградация. Источники, которые сознательно не
- * поддерживаются (все известные, кроме `commit_range`), дают голые блоки.
+ * Policy: an unclear situation is a DiffContextError (an «error: …» line
+ * in the message), not a silent degradation. Sources that are deliberately
+ * unsupported (all known ones except `commit_range`) yield bare blocks.
  */
 
 import { execFile } from "node:child_process";
@@ -23,15 +24,16 @@ import { anchor } from "./format.ts";
 
 const execFileAsync = promisify(execFile);
 
-/** Дефолт git/libgit2: столько контекста показывает TUI. */
+/** The git/libgit2 default: how much context the TUI shows. */
 const CONTEXT_WIDTH = 3;
-/** Отступ по обе стороны от якоря: сплошные добавления не шлём целиком. */
+/** Offset on each side of the anchor: solid additions are not sent whole. */
 const MAX_ANCHOR_WINDOW = 8;
 const EMPTY_TREE = "4b825dc642cb6eb9a060e54bf8d69288fbee4904";
-const ERROR_PREFIX = "ошибка: не удалось собрать дифф-контекст";
+const ERROR_PREFIX = "error: failed to rebuild diff context";
 /**
- * SessionDiffSource модели tuicr (serde snake_case). Контекст собираем
- * только для commit_range; остальные известные источники сознательно не поддерживаются.
+ * The SessionDiffSource model of tuicr (serde snake_case). Context is
+ * collected only for commit_range; the other known sources are deliberately
+ * unsupported.
  */
 const KNOWN_SOURCES = new Set([
   "commit_range",
@@ -47,12 +49,12 @@ const KNOWN_SOURCES = new Set([
 
 const HUNK_RE = /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/;
 const COMMIT_MESSAGE_RE = /^Commit Message \(([0-9a-fA-F]+)\)$/;
-/** Запас на большой дифф одного файла: execFile по умолчанию мал. */
+/** Headroom for a large single-file diff: the execFile default is small. */
 const GIT_MAX_BUFFER = 64 * 1024 * 1024;
 
 export class DiffContextError extends Error {}
 
-/** Границы диффа ревью: старейший и новейший коммиты группы. */
+/** Diff boundaries of a review: the oldest and the newest commits of the group. */
 export interface DiffRevs {
   repoPath: string;
   baseCommit: string;
@@ -60,58 +62,61 @@ export interface DiffRevs {
 }
 
 /**
- * Границы диффа сессии; null — источник сознательно не поддерживается.
+ * Diff boundaries of a session; null — the source is deliberately
+ * unsupported.
  *
- * Непонятная сессия (неизвестный источник, невалидный commit_range,
- * расхождение base_commit) — DiffContextError.
+ * An unclear session (unknown source, invalid commit_range, base_commit
+ * mismatch) is a DiffContextError.
  */
 export function diffRevs(data: TuicrSession): DiffRevs | null {
   let source: unknown = data.diff_source;
   if (source === undefined || source === null) {
-    source = "working_tree"; // serde default модели tuicr
+    source = "working_tree"; // serde default of the tuicr model
   }
   if (typeof source !== "string" || !KNOWN_SOURCES.has(source)) {
-    throw new DiffContextError(`неизвестный источник диффа: ${repr(source)}`);
+    throw new DiffContextError(`unknown diff source: ${repr(source)}`);
   }
   if (source !== "commit_range") return null;
   const commits = data.commit_range;
   if (!Array.isArray(commits) || commits.length === 0) {
-    throw new DiffContextError(`commit_range пуст или не список: ${repr(commits)}`);
+    throw new DiffContextError(`commit_range empty or not a list: ${repr(commits)}`);
   }
   if (!commits.every((c) => typeof c === "string")) {
-    throw new DiffContextError("commit_range: не все элементы — строки");
+    throw new DiffContextError("commit_range: not all elements are strings");
   }
-  // commit_range хранится от старых к новым, base_commit сессии — новейший
+  // commit_range is stored oldest-first; the session's base_commit is the newest
   if (data.base_commit !== commits[commits.length - 1]) {
     throw new DiffContextError(
-      `base_commit ${repr(data.base_commit)} != последний элемент commit_range ${repr(commits[commits.length - 1])}`,
+      `base_commit ${repr(data.base_commit)} != last commit_range element ${repr(commits[commits.length - 1])}`,
     );
   }
   const repo = data.repo_path;
   if (typeof repo !== "string") {
-    throw new DiffContextError(`repo_path отсутствует или не строка: ${repr(repo)}`);
+    throw new DiffContextError(`repo_path missing or not a string: ${repr(repo)}`);
   }
   return { repoPath: repo, baseCommit: commits[0]!, headCommit: commits[commits.length - 1]! };
 }
 
-/** (revs, null) либо (null, «ошибка: …») — вызывать один раз за сессию. */
+/** (revs, null) or (null, «error: …») — call once per session. */
 export async function sessionRevs(
   data: TuicrSession,
 ): Promise<{ revs: DiffRevs | null; error: string | null }> {
   try {
     return { revs: diffRevs(data), error: null };
   } catch (e) {
-    if (e instanceof DiffContextError) return { revs: null, error: `ошибка: ${e.message}` };
+    if (e instanceof DiffContextError) return { revs: null, error: `error: ${e.message}` };
     throw e;
   }
 }
 
 /**
- * Строки контекста вокруг строки `line` стороны `side`.
+ * Context lines around the `line` of the `side`.
  *
- * Рендер: отступ 4 пробела, маркер `>>` на строке якоря, отступ по обе стороны от якоря — до MAX_ANCHOR_WINDOW строк
- * (обрезка помечена `...`). У hunk'а первой строкой идёт `@@`-заголовок (он даёт номера строк), у синтетического
- * сообщения коммита заголовка нет. Все сбои — DiffContextError.
+ * Rendering: 4-space indent, `>>` marker on the anchor line, offset on each
+ * side of the anchor up to MAX_ANCHOR_WINDOW lines (truncation marked with
+ * `...`). A hunk starts with the `@@` header (it gives the line numbers);
+ * the synthetic commit message has no header. All failures are
+ * DiffContextError.
  */
 export async function hunkFor(
   revs: DiffRevs,
@@ -120,11 +125,11 @@ export async function hunkFor(
   side: string | null,
 ): Promise<string[]> {
   if (side !== "new" && side !== "old") {
-    throw new DiffContextError(`side должен быть 'new' или 'old': ${repr(side)}`);
+    throw new DiffContextError(`side must be 'new' or 'old': ${repr(side)}`);
   }
   const trimmedLine = String(line).trim();
   if (!/^[+-]?\d+$/.test(trimmedLine)) {
-    throw new DiffContextError(`некорректный номер строки: ${repr(line)}`);
+    throw new DiffContextError(`invalid line number: ${repr(line)}`);
   }
   const lineNo = parseInt(trimmedLine, 10);
   const commitMessage = COMMIT_MESSAGE_RE.exec(path);
@@ -133,22 +138,22 @@ export async function hunkFor(
   }
   const hunks = [...parseHunks(await gitDiff(revs, path))];
   if (hunks.length === 0) {
-    throw new DiffContextError(`дифф не содержит hunk: '${path}'`);
+    throw new DiffContextError(`diff has no hunks: '${path}'`);
   }
   for (const hunk of hunks) {
     const body = hunk.lines.slice(1);
     const idx = anchorIndex(body, hunk.old, hunk.new, lineNo, side);
     if (idx !== null) return renderWindow(hunk.lines[0]!, body, idx);
   }
-  throw new DiffContextError(`строка ${lineNo} не найдена в диффе: '${path}'`);
+  throw new DiffContextError(`line ${lineNo} not found in the diff: '${path}'`);
 }
 
 /**
- * Блок контекста на каждый line-комментарий: hunk или строка ошибки.
+ * A context block per line comment: a hunk or an error line.
  *
- * revs=null — источник сознательно не поддерживается: без контекста и без
- * ошибок. Все сбои пересборки ловятся и становятся отступленной строкой
- * «ошибка: …»; наружу ничего не падает.
+ * revs=null — the source is deliberately unsupported: no context and no
+ * errors. All rebuild failures are caught and become an indented «error: …»
+ * line; nothing leaks out.
  */
 export async function buildContexts(
   revs: DiffRevs | null,
@@ -163,14 +168,14 @@ export async function buildContexts(
     } catch (e) {
       if (!(e instanceof DiffContextError)) throw e;
       contexts.set(c.id, [
-        `    ${ERROR_PREFIX} для ${anchor(c)}: ${e.message}`,
+        `    ${ERROR_PREFIX} for ${anchor(c)}: ${e.message}`,
       ]);
     }
   }
   return contexts;
 }
 
-/** Блок синтетического файла сообщения коммита (TUI рисует его без хунка). */
+/** Block of the synthetic commit message file (the TUI draws it without a hunk). */
 async function commitMessageBlock(
   revs: DiffRevs,
   shortSha: string,
@@ -180,13 +185,13 @@ async function commitMessageBlock(
   const body = splitLines(text.replace(/\n+$/, "")).map((raw) => ` ${raw}`);
   if (lineNo < 1 || lineNo > body.length) {
     throw new DiffContextError(
-      `строка ${lineNo} не найдена в сообщении коммита: ${shortSha}`,
+      `line ${lineNo} not found in the commit message: ${shortSha}`,
     );
   }
   return renderWindow(null, body, lineNo - 1);
 }
 
-/** `git diff` по границам ревью; корневой коммит — против пустого дерева. */
+/** `git diff` over the review boundaries; a root commit — against the empty tree. */
 async function gitDiff(revs: DiffRevs, path: string): Promise<string> {
   const tail = [`-U${CONTEXT_WIDTH}`, "--", path];
   try {
@@ -198,7 +203,7 @@ async function gitDiff(revs: DiffRevs, path: string): Promise<string> {
   return await git(revs, ["diff", EMPTY_TREE, revs.headCommit, ...tail], "diff");
 }
 
-/** У старейшего коммита ревью нет родителя. */
+/** The oldest commit of the review has no parent. */
 async function isRootCommit(revs: DiffRevs): Promise<boolean> {
   try {
     const out = await git(
@@ -240,7 +245,7 @@ interface Hunk {
   lines: string[];
 }
 
-/** Hunk'и unified diff'а: old/new-стартовые номера и строки (с @@). */
+/** Hunks of a unified diff: old/new start numbers and lines (with @@). */
 function* parseHunks(diffText: string): Generator<Hunk> {
   let hunk: Hunk | null = null;
   for (const raw of splitLines(diffText)) {
@@ -280,7 +285,7 @@ function* parseHunks(diffText: string): Generator<Hunk> {
   if (hunk) yield hunk;
 }
 
-/** Индекс строки якоря внутри тела hunk'а (null, если не покрыта). */
+/** Index of the anchor line inside the hunk body (null — not covered). */
 function anchorIndex(
   body: string[],
   old: number,
@@ -311,10 +316,11 @@ function anchorIndex(
 }
 
 /**
- * Блок: заголовок (если он есть у hunk'а) и окно вокруг якоря.
+ * Block: the header (if the hunk has one) and the window around the anchor.
  *
- * Отступ по обе стороны от якоря — до MAX_ANCHOR_WINDOW строк; обрезка помечена `...`, полные
- * границы hunk'а видны в `@@`-заголовке.
+ * Offset on each side of the anchor up to MAX_ANCHOR_WINDOW lines;
+ * truncation is marked with `...`, the full hunk boundaries are visible in
+ * the `@@` header.
  */
 function renderWindow(header: string | null, body: string[], idx: number): string[] {
   const block: string[] = header !== null ? [`    ${header}`] : [];
@@ -329,8 +335,7 @@ function renderWindow(header: string | null, body: string[], idx: number): strin
   return block;
 }
 
-
-/** Отображение значения в сообщении об ошибке: строка в кавычках, остальное — как JSON. */
+/** Displaying a value in an error message: a string in quotes, the rest as JSON. */
 function repr(value: unknown): string {
   if (typeof value === "string") {
     return value.includes("'") ? JSON.stringify(value) : `'${value}'`;
@@ -340,7 +345,7 @@ function repr(value: unknown): string {
   return json === undefined ? String(value) : json;
 }
 
-/** Разбиение на строки по CRLF/CR/LF; завершающий разделитель хвостовой пустой строки не даёт. */
+/** Splitting into lines by CRLF/CR/LF; a trailing separator gives no trailing empty line. */
 function splitLines(text: string): string[] {
   if (text === "") return [];
   const parts = text.split(/\r\n|\r|\n/);
