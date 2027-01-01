@@ -1,7 +1,7 @@
 <!-- rumdl-disable -->
 # pi-tuicr
 
-A pi extension for tuicr code review from a pi session. Watching starts with
+A pi extension for [tuicr](https://github.com/NikolayXHD/tuicr) code review from a pi session. Watching starts with
 the session and lives exactly as long as the session does.
 
 ## What it does
