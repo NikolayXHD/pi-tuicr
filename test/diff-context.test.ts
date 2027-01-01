@@ -137,13 +137,12 @@ describe("hunkFor", () => {
       line: "6",
       side: "new",
       expected: [
-        "@@ -3,8 +3,9 @@ l2",
         " l3",
         " l4",
         " l5",
         "-l6",
         "-l7",
-        ">> +x",
+        "+x",
         "+y",
         "+z",
         " l8",
@@ -156,11 +155,10 @@ describe("hunkFor", () => {
       line: "6",
       side: "old",
       expected: [
-        "@@ -3,8 +3,9 @@ l2",
         " l3",
         " l4",
         " l5",
-        ">> -l6",
+        "-l6",
         "-l7",
         "+x",
         "+y",
@@ -175,9 +173,8 @@ describe("hunkFor", () => {
       line: "4",
       side: "new",
       expected: [
-        "@@ -3,8 +3,9 @@ l2",
         " l3",
-        ">>  l4",
+        " l4",
         " l5",
         "-l6",
         "-l7",
@@ -186,7 +183,6 @@ describe("hunkFor", () => {
         "+z",
         " l8",
         " l9",
-        "...",
       ],
     },
   ];
@@ -205,14 +201,7 @@ describe("hunkFor", () => {
     const c2 = await commitFile(repo, "big.txt", lines, "two");
     const revs = diffRevs(rangeSession(repo, c2, "big.txt", "20"))!;
     const block = await hunkFor(revs, "big.txt", "20", "new");
-    const expected = [
-      "@@ -0,0 +1,40 @@",
-      "...",
-      ...lines.slice(11, 19).map((l) => `+${l}`),
-      ">> +b20",
-      ...lines.slice(20, 28).map((l) => `+${l}`),
-      "...",
-    ];
+    const expected = lines.slice(11, 28).map((l) => `+${l}`);
     expect(block).toEqual(expected);
   });
 
@@ -235,12 +224,7 @@ describe("hunkFor", () => {
     const repo = await makeRepo(dir);
     const c1 = await commitFile(repo, "a.txt", ["a1", "a2", "a3"], "root");
     const revs = diffRevs(rangeSession(repo, c1, "a.txt", "2"))!;
-    expect(await hunkFor(revs, "a.txt", "2", "new")).toEqual([
-      "@@ -0,0 +1,3 @@",
-      "+a1",
-      ">> +a2",
-      "+a3",
-    ]);
+    expect(await hunkFor(revs, "a.txt", "2", "new")).toEqual(["+a1", "+a2", "+a3"]);
   });
 
   it("when path is commit message then block is message", async () => {
@@ -252,7 +236,7 @@ describe("hunkFor", () => {
     expect(await hunkFor(revs, path, "3", "new")).toEqual([
       "subject line",
       "",
-      ">> body line",
+      "body line",
     ]);
   });
 
@@ -294,9 +278,8 @@ describe("hunkFor", () => {
     const head = await headRev(repo);
     const revs = diffRevs(rangeSession(repo, head, "gone.txt"))!;
     expect(await hunkFor(revs, "gone.txt", "2", "old")).toEqual([
-      "@@ -1,5 +0,0 @@",
       "-g1",
-      ">> -g2",
+      "-g2",
       "-g3",
       "-g4",
       "-g5",
@@ -324,10 +307,9 @@ describe("hunkFor", () => {
     const head = await headRev(repo);
     const revs = diffRevs(rangeSession(repo, head, "n.txt"))!;
     expect(await hunkFor(revs, "n.txt", "2", "new")).toEqual([
-      "@@ -1,3 +1,3 @@",
       "-ok",
       "+OK",
-      ">>  \ufffd\ufffd bad",
+      " \ufffd\ufffd bad",
       " rest",
     ]);
   });

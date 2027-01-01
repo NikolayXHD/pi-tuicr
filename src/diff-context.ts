@@ -112,11 +112,11 @@ export async function sessionRevs(
 /**
  * Context lines around the `line` of the `side`.
  *
- * Rendering: the `>>` marker on the anchor line, offset on each side of the
- * anchor up to MAX_ANCHOR_WINDOW lines (truncation marked with `...`). A
- * hunk starts with the `@@` header (it gives the line numbers); the
- * synthetic commit message has no header. The block follows the comment
- * separated by a blank line. All failures are DiffContextError.
+ * Rendering: plain diff lines, offset on each side of the anchor up to
+ * MAX_ANCHOR_WINDOW lines. The `@@` header, truncation markers and anchor
+ * markers are not rendered — the reply parameters carry the line number.
+ * The block follows the comment separated by a blank line. All failures
+ * are DiffContextError.
  */
 export async function hunkFor(
   revs: DiffRevs,
@@ -143,7 +143,7 @@ export async function hunkFor(
   for (const hunk of hunks) {
     const body = hunk.lines.slice(1);
     const idx = anchorIndex(body, hunk.old, hunk.new, lineNo, side);
-    if (idx !== null) return renderWindow(hunk.lines[0]!, body, idx);
+    if (idx !== null) return renderWindow(body, idx);
   }
   throw new DiffContextError(`line ${lineNo} not found in the diff: '${path}'`);
 }
@@ -188,7 +188,7 @@ async function commitMessageBlock(
       `line ${lineNo} not found in the commit message: ${shortSha}`,
     );
   }
-  return renderWindow(null, body, lineNo - 1);
+  return renderWindow(body, lineNo - 1);
 }
 
 /** `git diff` over the review boundaries; a root commit — against the empty tree. */
@@ -316,24 +316,15 @@ function anchorIndex(
 }
 
 /**
- * Block: the header (if the hunk has one) and the window around the anchor.
- *
- * Offset on each side of the anchor up to MAX_ANCHOR_WINDOW lines; the
- * `>>` marker stands on the anchor line, truncation is marked with `...`,
- * the full hunk boundaries are visible in the `@@` header. The block is
- * meant to follow the comment separated by a blank line.
+ * The window around the anchor: up to MAX_ANCHOR_WINDOW lines on each side,
+ * plain diff lines — no markers: `>>` is a nested blockquote in markdown and
+ * splits the message into guttered fragments. The block follows the comment
+ * separated by a blank line.
  */
-function renderWindow(header: string | null, body: string[], idx: number): string[] {
-  const block: string[] = header !== null ? [header] : [];
+function renderWindow(body: string[], idx: number): string[] {
   const first = Math.max(0, idx - MAX_ANCHOR_WINDOW);
   const last = Math.min(body.length, idx + MAX_ANCHOR_WINDOW + 1);
-  if (first > 0) block.push("...");
-  for (let i = first; i < last; i += 1) {
-    const marker = i === idx ? ">> " : "";
-    block.push(`${marker}${body[i]}`);
-  }
-  if (last < body.length) block.push("...");
-  return block;
+  return body.slice(first, last);
 }
 
 /** Displaying a value in an error message: a string in quotes, the rest as JSON. */
