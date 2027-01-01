@@ -70,7 +70,7 @@ Try it in a live session without installing: `pi -e ./src/index.ts`.
 | `src/diff-context.ts` | diff context rebuild via git |
 | `src/format.ts` | addresses, delta and list blocks |
 | `src/listing.ts` | comment reading order |
-| `src/reply.ts` | address parsing, session choice, tuicr CLI calls |
+| `src/reply.ts` | session choice, reply argv, tuicr CLI calls |
 | `src/state.ts` | delivered comments snapshot on disk |
 
 The tuicr protocol (session file format, diff rebuild, reading order) is
