@@ -4,8 +4,9 @@
  * While reviews are open in the directory, the watch reads their session
  * files and sends blocks of new comments with the review label to the pi
  * session. The extension owns the lifecycle: session_start starts the watch,
- * session_shutdown stops it. The watching state (the delivered snapshot)
- * lies on disk — a restart does not resend the known.
+ * session_shutdown stops it. Each session keeps its own delivered snapshot on
+ * disk: a fresh session baselines the comments already open instead of
+ * delivering them, and a resumed session does not resend the known.
  */
 
 import {
@@ -34,6 +35,7 @@ const SOURCE_PREFIX = "tuicr: ";
 
 export interface WatcherOptions {
   cwd: string;
+  sessionId: string;
   paths?: TuicrPaths;
   store?: SeenStore;
   deliver: (text: string) => void | Promise<void>;
@@ -74,6 +76,7 @@ export class Watcher {
   private stopped = false;
   private running = false;
   private ticking = false;
+  private baselined = false;
 
   constructor(options: WatcherOptions) {
     this.cwd = options.cwd;
@@ -81,7 +84,12 @@ export class Watcher {
     this.log = options.log ?? (() => {});
     this.store =
       options.store ??
-      new NotifyState(defaultStateDir, this.cwd, (message) => this.log(message));
+      new NotifyState(
+        defaultStateDir,
+        this.cwd,
+        options.sessionId,
+        (message) => this.log(message),
+      );
     this.deliver = options.deliver;
     this.pollIntervalMs = options.pollIntervalMs ?? POLL_INTERVAL_MS;
     this.listOpenSessions = options.listOpenSessions ?? openSessions;
@@ -116,35 +124,31 @@ export class Watcher {
   async tick(): Promise<void> {
     if (this.stopped || this.ticking) return;
     this.ticking = true;
-    let locked = false;
     try {
       const sessions = await this.listOpenSessions(this.cwd, this.paths);
-      if (sessions.length === 0) return;
-      // Serialise the deliver cycle: a concurrent session of the directory
-      // may be delivering; skip this tick and retry after the poll interval.
-      locked = this.store.tryAcquire();
-      if (!locked) return;
-      this.store.reload();
       const grouped = entriesBySlug(sessions);
+      // The baseline window is the first tick of a fresh session: the
+      // comments already open are recorded as seen without being delivered,
+      // so a new session does not flood with old comments. A resumed
+      // session (stored snapshot) delivers everything it has not seen yet.
+      const baseline = !this.baselined && !this.store.hasPriorState();
+      this.baselined = true;
       for (const slug of [...grouped.keys()].sort()) {
         if (this.stopped) return;
         const card = this.cards.get(slug) ?? {
           slug,
-          seen: new Set<string>(),
+          seen: this.store.seen(slug),
           revs: null,
           revsSet: false,
           revsError: null,
           readErrors: 0,
         };
-        // Fold in deliveries other sessions made since the last tick.
-        for (const cid of this.store.seen(slug)) card.seen.add(cid);
         this.cards.set(slug, card);
-        await this.pollReview(card, grouped.get(slug)!);
+        await this.pollReview(card, grouped.get(slug)!, baseline);
       }
     } catch (e) {
       this.log(`watch loop error: ${messageOf(e)}`);
     } finally {
-      if (locked) this.store.release();
       this.ticking = false;
     }
   }
@@ -152,6 +156,7 @@ export class Watcher {
   private async pollReview(
     card: WatchedReview,
     entries: OpenSession[],
+    baseline: boolean,
   ): Promise<void> {
     const fresh = new Map<string, Comment>();
     for (const entry of entries) {
@@ -171,7 +176,7 @@ export class Watcher {
         continue;
       }
       card.readErrors = 0;
-      if (!card.revsSet) {
+      if (!card.revsSet && !baseline) {
         card.revsSet = true;
         const { revs, error } = await sessionRevs(data);
         card.revs = revs;
@@ -180,6 +185,13 @@ export class Watcher {
       for (const [cid, comment] of extractComments(data)) {
         fresh.set(cid, comment);
       }
+    }
+    if (baseline) {
+      // Fresh session: these comments predate the session — record them as
+      // seen so they are not delivered.
+      for (const cid of fresh.keys()) card.seen.add(cid);
+      this.store.update(card.slug, fresh);
+      return;
     }
     const added = [...fresh.keys()].filter((cid) => !card.seen.has(cid));
     if (added.length === 0) return;

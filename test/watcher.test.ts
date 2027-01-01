@@ -17,8 +17,9 @@ const OTHER_SLUG = "owner/repo@main/worktree/bbb2222";
 class FakeStore implements SeenStore {
   readonly data = new Map<string, Map<string, Comment>>();
   readonly updates: string[] = [];
-  /** When false, tryAcquire reports the directory lock as busy. */
-  acquirable = true;
+  /** Mirrors NotifyState.hasPriorState: true = resume (deliver unseen
+   * comments), false = fresh session (baseline the current ones). */
+  prior = true;
 
   seen(slug: string): Set<string> {
     return new Set(this.data.get(slug)?.keys() ?? []);
@@ -29,13 +30,9 @@ class FakeStore implements SeenStore {
     this.updates.push(slug);
   }
 
-  reload(): void {}
-
-  tryAcquire(): boolean {
-    return this.acquirable;
+  hasPriorState(): boolean {
+    return this.prior;
   }
-
-  release(): void {}
 }
 
 interface Scenario {
@@ -74,6 +71,7 @@ async function harness(
   };
   const watcher = new Watcher({
     cwd: dir,
+    sessionId: "sess",
     store,
     deliver,
     log: (message) => logs.push(message),
@@ -91,48 +89,109 @@ async function harness(
 }
 
 describe("Watcher", () => {
-  it("when the directory lock is busy then the tick delivers nothing", async () => {
+  it("when a fresh session starts then existing comments are baselined not delivered", async () => {
     const dir = await tempDir();
     const path = await writeSessionFile(dir, "s1.json", sessionData("src/a.py", "1", "new", "question"));
     const scenario = await harness([[{ pid: 1, slug: SLUG, path }]]);
-    scenario.store.acquirable = false;
+    scenario.store.prior = false;
     await scenario.watcher.tick();
     expect(scenario.frames).toEqual([]);
+    expect(scenario.store.updates).toEqual([SLUG]);
   });
 
-  it("when one session delivered then another session of the directory does not resend", async () => {
+  it("when a fresh session baselines then comments arriving after are delivered", async () => {
+    const dir = await tempDir();
+    const path = join(dir, "s1.json");
+    const entry: OpenSession = { pid: 1, slug: SLUG, path };
+    const writeComments = async (comments: { id: string; content: string }[]) => {
+      await writeFile(
+        path,
+        JSON.stringify({
+          repo_path: "/repo",
+          diff_source: "staged_and_unstaged",
+          base_commit: "x",
+          commit_range: null,
+          files: {
+            "src/a.py": {
+              line_comments: {
+                "1": comments.map((c) => ({ ...c, side: "new", author: "user" })),
+              },
+            },
+          },
+        }),
+        "utf8",
+      );
+    };
+    await writeComments([{ id: "c1", content: "first" }]);
+    const scenario = await harness([[entry], [entry]]);
+    scenario.store.prior = false;
+    await scenario.watcher.tick();
+    expect(scenario.frames).toEqual([]);
+    await writeComments([
+      { id: "c1", content: "first" },
+      { id: "c2", content: "second" },
+    ]);
+    await scenario.watcher.tick();
+    expect(scenario.frames).toEqual([
+      `tuicr — label: ${LABEL}, path: src/a.py, line: 1, side: new\n\nsecond`,
+    ]);
+  });
+
+  it("when two sessions watch the same directory then a new comment reaches both", async () => {
     const dir = await tempDir();
     const stateDir = await tempDir();
-    const path = await writeSessionFile(dir, "s1.json", sessionData("src/a.py", "1", "new", "question"));
-    const listOpen = async () => [{ pid: 1, slug: SLUG, path }];
+    const path = join(dir, "s1.json");
+    const entry: OpenSession = { pid: 1, slug: SLUG, path };
+    const listOpen = async () => [entry];
     const noContexts = async () => new Map<string, string[]>();
-
+    const writeComments = async (ids: string[]) => {
+      await writeFile(
+        path,
+        JSON.stringify({
+          repo_path: "/repo",
+          diff_source: "staged_and_unstaged",
+          base_commit: "x",
+          commit_range: null,
+          files: {
+            "src/a.py": {
+              line_comments: {
+                "1": ids.map((id) => ({ id, side: "new", author: "user", content: `text ${id}` })),
+              },
+            },
+          },
+        }),
+        "utf8",
+      );
+    };
+    await writeComments(["c1"]);
     const framesA: string[] = [];
-    const watcherA = new Watcher({
-      cwd: dir,
-      store: new NotifyState(stateDir, dir),
-      deliver: (text) => {
-        framesA.push(text);
-      },
-      listOpenSessions: listOpen,
-      buildContexts: noContexts,
-    });
-    await watcherA.tick();
-
     const framesB: string[] = [];
-    const watcherB = new Watcher({
-      cwd: dir,
-      store: new NotifyState(stateDir, dir),
-      deliver: (text) => {
-        framesB.push(text);
-      },
-      listOpenSessions: listOpen,
-      buildContexts: noContexts,
-    });
-    await watcherB.tick();
+    const makeWatcher = (sessionId: string, frames: string[]) =>
+      new Watcher({
+        cwd: dir,
+        sessionId,
+        store: new NotifyState(stateDir, dir, sessionId),
+        deliver: (text) => {
+          frames.push(text);
+        },
+        listOpenSessions: listOpen,
+        buildContexts: noContexts,
+      });
+    const watcherA = makeWatcher("sess-a", framesA);
+    const watcherB = makeWatcher("sess-b", framesB);
 
+    // Both sessions are fresh: the existing comment is baselined, not delivered.
+    await watcherA.tick();
+    await watcherB.tick();
+    expect(framesA).toEqual([]);
+    expect(framesB).toEqual([]);
+
+    // A new comment arrives: each session delivers it to itself, no splitting.
+    await writeComments(["c1", "c2"]);
+    await watcherA.tick();
+    await watcherB.tick();
     expect(framesA).toHaveLength(1);
-    expect(framesB).toHaveLength(0);
+    expect(framesB).toHaveLength(1);
   });
 
   it("when new comment then frame has label and context", async () => {
@@ -313,7 +372,8 @@ describe("Watcher", () => {
     const frames: string[] = [];
     const watcher = new Watcher({
       cwd: dir,
-        store: new FakeStore(),
+      sessionId: "sess",
+      store: new FakeStore(),
       deliver: (text) => {
         frames.push(text);
       },

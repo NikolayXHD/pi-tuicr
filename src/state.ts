@@ -1,19 +1,19 @@
 /**
  * Watching snapshot: which review comments have been delivered.
  *
- * The file is keyed by the directory, so every pi session of the directory
- * shares one delivered snapshot: a new session does not resend the comments
- * an earlier session already delivered. The snapshot survives /reload and
- * resume — the directory does not change.
+ * The file is keyed by the pair «directory + pi session»: every session keeps
+ * its own delivered snapshot, so sessions never interfere. A fresh session
+ * (no stored snapshot) baselines the comments already open instead of
+ * delivering them — it does not flood with old comments. /reload and resume
+ * keep the session id and continue the stored snapshot.
  */
 
 import { createHash } from "node:crypto";
 import {
+  existsSync,
   mkdirSync,
   readFileSync,
   realpathSync,
-  statSync,
-  unlinkSync,
   writeFileSync,
 } from "node:fs";
 import { homedir } from "node:os";
@@ -23,12 +23,10 @@ import type { Comment } from "./reviews.ts";
 
 export const defaultStateDir = join(homedir(), ".cache", "tuicr-notify");
 
-/** A lock older than this is treated as abandoned by a crashed session. */
-const LOCK_STALE_MS = 60_000;
-
-/** Watch key: the directory the watch runs in. */
-export function notifyKey(cwd: string): string {
-  return createHash("sha1").update(safeRealpath(cwd)).digest("hex").slice(0, 16);
+/** Watch key: the directory and the pi session the watch belongs to. */
+export function notifyKey(cwd: string, target: string): string {
+  const raw = `${safeRealpath(cwd)}\0${target}`;
+  return createHash("sha1").update(raw).digest("hex").slice(0, 16);
 }
 
 /** realpath tolerates a missing directory: the key is needed before creation. */
@@ -40,74 +38,33 @@ function safeRealpath(cwd: string): string {
   }
 }
 
-/**
- * Delivered-snapshot store plus the per-directory lock that serialises the
- * deliver cycle across concurrent sessions of the directory. Shared by the
- * Watcher and the tests.
- */
+/** Delivered-snapshot store, shared by the Watcher and the tests. */
 export interface SeenStore {
   seen(slug: string): Set<string>;
   update(slug: string, snapshot: Map<string, Comment>): void;
-  /** Re-read the snapshot from disk: another session may have delivered. */
-  reload(): void;
-  /** Take the directory lock for the deliver cycle; false when it is busy. */
-  tryAcquire(): boolean;
-  /** Release the directory lock. */
-  release(): void;
+  /** True when a snapshot for this session was already stored: the watch
+   * resumes it instead of baselining the comments currently open. */
+  hasPriorState(): boolean;
 }
 
 export class NotifyState implements SeenStore {
   private readonly path: string;
-  private readonly lockPath: string;
+  private readonly prior: boolean;
   private data: Record<string, Record<string, unknown>>;
 
   constructor(
     stateDir: string,
     cwd: string,
+    target: string,
     private readonly log: (message: string) => void = () => {},
   ) {
-    const key = notifyKey(cwd);
-    this.path = join(stateDir, `${key}.json`);
-    this.lockPath = join(stateDir, `${key}.lock`);
+    this.path = join(stateDir, `${notifyKey(cwd, target)}.json`);
+    this.prior = existsSync(this.path);
     this.data = this.load();
   }
 
-  /** Re-read the snapshot: concurrent sessions share the file. */
-  reload(): void {
-    this.data = this.load();
-  }
-
-  /** Serialise the deliver cycle across concurrent sessions of the directory. */
-  tryAcquire(): boolean {
-    this.ensureStateDir();
-    if (this.writeLock()) return true;
-    if (!isStaleLock(this.lockPath)) return false;
-    // Abandoned by a crashed session: drop it and take it once.
-    try {
-      unlinkSync(this.lockPath);
-    } catch {
-      return false;
-    }
-    return this.writeLock();
-  }
-
-  release(): void {
-    try {
-      unlinkSync(this.lockPath);
-    } catch {
-      // not held or already removed
-    }
-  }
-
-  private writeLock(): boolean {
-    try {
-      writeFileSync(this.lockPath, String(process.pid), { flag: "wx" });
-      return true;
-    } catch (e) {
-      if ((e as NodeJS.ErrnoException).code === "EEXIST") return false;
-      this.log(`lock not taken (${messageOf(e)})`);
-      return false;
-    }
+  hasPriorState(): boolean {
+    return this.prior;
   }
 
   /** Comments of this review delivered before us (by previous runs). */
@@ -156,32 +113,14 @@ export class NotifyState implements SeenStore {
 
   private write(): void {
     try {
-      this.ensureStateDir();
+      mkdirSync(join(this.path, ".."), { recursive: true });
       writeFileSync(this.path, JSON.stringify(this.data));
     } catch (e) {
       this.log(`state not written (${messageOf(e)}) — restart protection lost`);
-    }
-  }
-
-  /** Best-effort state directory creation; real failures surface in writeLock/write. */
-  private ensureStateDir(): void {
-    try {
-      mkdirSync(join(this.lockPath, ".."), { recursive: true });
-    } catch {
-      // best-effort
     }
   }
 }
 
 function messageOf(e: unknown): string {
   return e instanceof Error ? e.message : String(e);
-}
-
-/** True when the lock file exists and is older than LOCK_STALE_MS. */
-function isStaleLock(lockPath: string): boolean {
-  try {
-    return Date.now() - statSync(lockPath).mtimeMs > LOCK_STALE_MS;
-  } catch {
-    return false;
-  }
 }
