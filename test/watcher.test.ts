@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 
 import { Watcher } from "../src/watcher.ts";
-import type { SeenStore } from "../src/state.ts";
+import { NotifyState, type SeenStore } from "../src/state.ts";
 import type { Comment, OpenSession } from "../src/reviews.ts";
 import type { DiffRevs } from "../src/diff-context.ts";
 import { sessionData, writeSessionFile } from "./helpers.ts";
@@ -98,6 +98,41 @@ describe("Watcher", () => {
     scenario.store.acquirable = false;
     await scenario.watcher.tick();
     expect(scenario.frames).toEqual([]);
+  });
+
+  it("when one session delivered then another session of the directory does not resend", async () => {
+    const dir = await tempDir();
+    const stateDir = await tempDir();
+    const path = await writeSessionFile(dir, "s1.json", sessionData("src/a.py", "1", "new", "question"));
+    const listOpen = async () => [{ pid: 1, slug: SLUG, path }];
+    const noContexts = async () => new Map<string, string[]>();
+
+    const framesA: string[] = [];
+    const watcherA = new Watcher({
+      cwd: dir,
+      store: new NotifyState(stateDir, dir),
+      deliver: (text) => {
+        framesA.push(text);
+      },
+      listOpenSessions: listOpen,
+      buildContexts: noContexts,
+    });
+    await watcherA.tick();
+
+    const framesB: string[] = [];
+    const watcherB = new Watcher({
+      cwd: dir,
+      store: new NotifyState(stateDir, dir),
+      deliver: (text) => {
+        framesB.push(text);
+      },
+      listOpenSessions: listOpen,
+      buildContexts: noContexts,
+    });
+    await watcherB.tick();
+
+    expect(framesA).toHaveLength(1);
+    expect(framesB).toHaveLength(0);
   });
 
   it("when new comment then frame has label and context", async () => {
