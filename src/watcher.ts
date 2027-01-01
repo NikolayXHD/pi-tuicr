@@ -34,7 +34,6 @@ const SOURCE_PREFIX = "tuicr: ";
 
 export interface WatcherOptions {
   cwd: string;
-  sessionId: string;
   paths?: TuicrPaths;
   store?: SeenStore;
   deliver: (text: string) => void | Promise<void>;
@@ -82,9 +81,7 @@ export class Watcher {
     this.log = options.log ?? (() => {});
     this.store =
       options.store ??
-      new NotifyState(defaultStateDir, this.cwd, options.sessionId, (message) =>
-        this.log(message),
-      );
+      new NotifyState(defaultStateDir, this.cwd, (message) => this.log(message));
     this.deliver = options.deliver;
     this.pollIntervalMs = options.pollIntervalMs ?? POLL_INTERVAL_MS;
     this.listOpenSessions = options.listOpenSessions ?? openSessions;

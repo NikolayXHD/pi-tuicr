@@ -25,7 +25,6 @@ export default function (pi: ExtensionAPI): void {
     watcher?.stop();
     watcher = new Watcher({
       cwd: ctx.cwd,
-      sessionId: ctx.sessionManager.getSessionId(),
       deliver: (text) => {
         pi.sendMessage(
           { customType: "tuicr-review", content: text, display: true },

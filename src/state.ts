@@ -1,9 +1,10 @@
 /**
- * Watching snapshot: which review comments have been delivered to the session.
+ * Watching snapshot: which review comments have been delivered.
  *
- * The file is keyed by the pair «directory + pi session» and survives /reload
- * and resume of the same session: known comments are not resent. The
- * extension starts one watch per pair — no lock is needed.
+ * The file is keyed by the directory, so every pi session of the directory
+ * shares one delivered snapshot: a new session does not resend the comments
+ * an earlier session already delivered. The snapshot survives /reload and
+ * resume — the directory does not change.
  */
 
 import { createHash } from "node:crypto";
@@ -15,10 +16,9 @@ import type { Comment } from "./reviews.ts";
 
 export const defaultStateDir = join(homedir(), ".cache", "tuicr-notify");
 
-/** Watch key: the directory and the target pi session the messages go to. */
-export function notifyKey(cwd: string, target: string): string {
-  const raw = `${safeRealpath(cwd)}\0${target}`;
-  return createHash("sha1").update(raw).digest("hex").slice(0, 16);
+/** Watch key: the directory the watch runs in. */
+export function notifyKey(cwd: string): string {
+  return createHash("sha1").update(safeRealpath(cwd)).digest("hex").slice(0, 16);
 }
 
 /** realpath tolerates a missing directory: the key is needed before creation. */
@@ -43,10 +43,9 @@ export class NotifyState implements SeenStore {
   constructor(
     stateDir: string,
     cwd: string,
-    target: string,
     private readonly log: (message: string) => void = () => {},
   ) {
-    this.path = join(stateDir, `${notifyKey(cwd, target)}.json`);
+    this.path = join(stateDir, `${notifyKey(cwd)}.json`);
     this.data = this.load();
   }
 

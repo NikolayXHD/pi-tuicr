@@ -64,7 +64,6 @@ async function harness(
   };
   const watcher = new Watcher({
     cwd: dir,
-    sessionId: "sess",
     store,
     deliver,
     log: (message) => logs.push(message),
@@ -260,8 +259,7 @@ describe("Watcher", () => {
     const frames: string[] = [];
     const watcher = new Watcher({
       cwd: dir,
-      sessionId: "sess",
-      store: new FakeStore(),
+        store: new FakeStore(),
       deliver: (text) => {
         frames.push(text);
       },
