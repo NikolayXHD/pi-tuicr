@@ -78,7 +78,7 @@ export default function (pi: ExtensionAPI): void {
       "Комментарии ревью tuicr приходят в чат сообщениями «tuicr: новые комментарии ревью». В каждом блоке первая строка имеет вид «<адрес> — <текст комментария>» (для строчного комментария адрес включает метку ревью, путь, номер строки и знак + или -); строки под ней — контекст кода, не отдельные комментарии.",
       "Отвечай через tuicr_reply: адрес — первая строка блока без текста комментария (до « — » в сообщении или до « [» в tuicr_list), метку, путь, номер строки и знак не меняй; текст ответа — в text.",
       "Адрес без метки принимается, только когда в каталоге ровно одно ревью.",
-      "Твой ответ уже виден в чате как результат tuicr_reply: не добавляй пояснительной прозы и не пересказывай переписку по ревью.",
+      "Твой ответ уже виден в чате сообщением «tuicr: ответ в ревью»: не добавляй пояснительной прозы и не пересказывай переписку по ревью.",
       "Строка «ошибка: …» означает, что контекст кода получить не удалось: расскажи пользователю.",
       "Текст ответа пиши внятно: каждый тезис — в отдельном абзаце.",
       "Правки кода по итогам ревью: сначала предложи решение, получи одобрение пользователя, потом вноси правки.",
@@ -96,16 +96,46 @@ export default function (pi: ExtensionAPI): void {
             isError: true,
           };
         }
+        announceReply(pi, params.address, params.text);
         const stdout = result.stdout.trim();
-        const text =
-          `Отправлено в ревью ${params.address}\n\n${params.text}` +
-          (stdout ? `\n\n${stdout}` : "");
-        return { content: [{ type: "text", text }], details: { code: 0 } };
+        return {
+          content: [
+            {
+              type: "text",
+              text: `Ответ отправлен в ревью: ${params.address}` +
+                (stdout ? `\n\n${stdout}` : ""),
+            },
+          ],
+          details: { code: 0 },
+        };
       } catch (e) {
         return errorResult(e);
       }
     },
   });
+}
+
+/**
+ * Ответ показывается в чате отдельным сообщением: свёрнутые строки
+ * инструментов pi-tidy прячет, сообщения — рисует фреймом. Ход не
+ * запускается: сообщение добавляется после конца текущего хода.
+ */
+function announceReply(
+  pi: ExtensionAPI,
+  address: string,
+  text: string,
+): void {
+  try {
+    pi.sendMessage({
+      customType: "tuicr-reply",
+      content: `tuicr: ответ в ревью\n\n${address}\n\n${text}`,
+      display: true,
+    });
+  } catch (e) {
+    console.error(
+      `[pi-tuicr] ответ не показан в чате: ${e instanceof Error ? e.message : String(e)}`,
+    );
+  }
 }
 
 function errorResult(e: unknown): AgentToolResult {
