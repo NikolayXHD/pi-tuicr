@@ -112,10 +112,10 @@ export async function sessionRevs(
 /**
  * Context lines around the `line` of the `side`.
  *
- * Rendering: plain diff lines, offset on each side of the anchor up to
- * MAX_ANCHOR_WINDOW lines. The `@@` header and truncation markers are not
- * rendered — the reply parameters and the message's target line carry the
- * anchor. The block is wrapped in a ```diff fence by the message
+ * Rendering: diff lines with a `↓` marker line right above the anchor,
+ * offset on each side up to MAX_ANCHOR_WINDOW lines. The `@@`
+ * header and truncation markers are not rendered — the reply parameters
+ * carry the anchor. The block is wrapped in a ```diff fence by the message
  * formatter. All failures are DiffContextError.
  */
 export async function hunkFor(
@@ -315,16 +315,24 @@ function anchorIndex(
   return null;
 }
 
+/** Vertical anchor marker: its own line above the anchor, so the anchor line
+ * keeps its diff alignment (a prefix would shift it). */
+const ANCHOR_MARKER = "↓";
+
 /**
- * The window around the anchor: up to MAX_ANCHOR_WINDOW lines on each side,
- * plain diff lines — the anchor is indicated by the message's target line,
- * not by a marker inside the diff (a marker shifts the line and breaks the
- * diff alignment). The message wraps the block in a ```diff fence.
+ * The window around the anchor: up to MAX_ANCHOR_WINDOW lines on each side
+ * plus the `↓` marker line right above the anchor. The message wraps the
+ * block in a ```diff fence.
  */
 function renderWindow(body: string[], idx: number): string[] {
   const first = Math.max(0, idx - MAX_ANCHOR_WINDOW);
   const last = Math.min(body.length, idx + MAX_ANCHOR_WINDOW + 1);
-  return body.slice(first, last);
+  const block: string[] = [];
+  for (let i = first; i < last; i += 1) {
+    if (i === idx) block.push(ANCHOR_MARKER);
+    block.push(body[i]!);
+  }
+  return block;
 }
 
 /** Displaying a value in an error message: a string in quotes, the rest as JSON. */

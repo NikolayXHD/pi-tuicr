@@ -88,7 +88,7 @@ describe("Watcher", () => {
     const scenario = await harness([[{ pid: 1, slug: SLUG, path }]], { contexts: true });
     await scenario.watcher.tick();
     expect(scenario.frames).toEqual([
-      `tuicr — label: ${LABEL}, path: src/a.py, line: 1, side: new\n\nquestion\n\n**target: src/a.py:1 (new)**\n\n` +
+      `tuicr — label: ${LABEL}, path: src/a.py, line: 1, side: new\n\nquestion\n\n` +
         "```diff\nctx\n```",
     ]);
   });
@@ -99,7 +99,7 @@ describe("Watcher", () => {
     const scenario = await harness([[{ pid: 1, slug: SLUG, path }]]);
     await scenario.watcher.tick();
     expect(scenario.frames).toEqual([
-      `tuicr — label: ${LABEL}, path: src/a.py, line: 1, side: new\n\nquestion\n\n**target: src/a.py:1 (new)**`,
+      `tuicr — label: ${LABEL}, path: src/a.py, line: 1, side: new\n\nquestion`,
     ]);
   });
 
@@ -112,8 +112,8 @@ describe("Watcher", () => {
     const scenario = await harness([[later, earlier]]);
     await scenario.watcher.tick();
     expect(scenario.frames).toEqual([
-      `tuicr — label: ${LABEL}, path: src/a.py, line: 1, side: new\n\nfirst\n\n**target: src/a.py:1 (new)**`,
-      `tuicr — label: main/worktree/bbb2222, path: src/b.py, line: 2, side: old\n\nsecond\n\n**target: src/b.py:2 (old)**`,
+      `tuicr — label: ${LABEL}, path: src/a.py, line: 1, side: new\n\nfirst`,
+      `tuicr — label: main/worktree/bbb2222, path: src/b.py, line: 2, side: old\n\nsecond`,
     ]);
   });
 
@@ -129,8 +129,8 @@ describe("Watcher", () => {
     ]);
     await scenario.watcher.tick();
     expect(scenario.frames).toEqual([
-      `tuicr — label: ${LABEL}, path: src/a.py, line: 1, side: new\n\nfirst\n\n**target: src/a.py:1 (new)**`,
-      `tuicr — label: ${LABEL}, path: src/b.py, line: 2, side: new\n\nsecond\n\n**target: src/b.py:2 (new)**`,
+      `tuicr — label: ${LABEL}, path: src/a.py, line: 1, side: new\n\nfirst`,
+      `tuicr — label: ${LABEL}, path: src/b.py, line: 2, side: new\n\nsecond`,
     ]);
     expect(scenario.store.updates).toEqual([SLUG]);
   });
@@ -170,15 +170,15 @@ describe("Watcher", () => {
     ]);
     await scenario.watcher.tick();
     expect(scenario.frames).toEqual([
-      `tuicr — label: ${LABEL}, path: src/a.py, line: 1, side: new\n\nfirst\n\n**target: src/a.py:1 (new)**`,
-      `tuicr — label: ${LABEL}, path: src/b.py, line: 2, side: new\n\nsecond\n\n**target: src/b.py:2 (new)**`,
+      `tuicr — label: ${LABEL}, path: src/a.py, line: 1, side: new\n\nfirst`,
+      `tuicr — label: ${LABEL}, path: src/b.py, line: 2, side: new\n\nsecond`,
     ]);
     // tick 2: file B temporarily unreadable, file A gives a new comment
     await writeFile(pathB, "{broken", "utf8");
     await writeA(true);
     await scenario.watcher.tick();
     expect(scenario.frames).toHaveLength(3);
-    expect(scenario.frames[2]).toBe(`tuicr — label: ${LABEL}, path: src/a.py, line: 1, side: new\n\nthird\n\n**target: src/a.py:1 (new)**`);
+    expect(scenario.frames[2]).toBe(`tuicr — label: ${LABEL}, path: src/a.py, line: 1, side: new\n\nthird`);
     // tick 3: B restored — its comments are already delivered, no second delta
     await writeB();
     await scenario.watcher.tick();
@@ -195,7 +195,7 @@ describe("Watcher", () => {
     await scenario.watcher.tick();
     await scenario.watcher.tick();
     expect(scenario.frames).toEqual([
-      `tuicr — label: ${LABEL}, path: src/a.py, line: 1, side: new\n\nquestion\n\n**target: src/a.py:1 (new)**`,
+      `tuicr — label: ${LABEL}, path: src/a.py, line: 1, side: new\n\nquestion`,
     ]);
   });
 
@@ -209,7 +209,7 @@ describe("Watcher", () => {
     const scenario = await harness(Array.from({ length: 12 }, () => [brokenEntry, goodEntry]));
     for (let i = 0; i < 12; i += 1) await scenario.watcher.tick();
     expect(scenario.frames).toHaveLength(2);
-    expect(scenario.frames[0]).toBe(`tuicr — label: ${LABEL}, path: src/a.py, line: 1, side: new\n\nquestion\n\n**target: src/a.py:1 (new)**`);
+    expect(scenario.frames[0]).toBe(`tuicr — label: ${LABEL}, path: src/a.py, line: 1, side: new\n\nquestion`);
     expect(scenario.frames[1]).toContain("10 times in a row");
   });
 
