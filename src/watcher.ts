@@ -116,25 +116,35 @@ export class Watcher {
   async tick(): Promise<void> {
     if (this.stopped || this.ticking) return;
     this.ticking = true;
+    let locked = false;
     try {
       const sessions = await this.listOpenSessions(this.cwd, this.paths);
+      if (sessions.length === 0) return;
+      // Serialise the deliver cycle: a concurrent session of the directory
+      // may be delivering; skip this tick and retry after the poll interval.
+      locked = this.store.tryAcquire();
+      if (!locked) return;
+      this.store.reload();
       const grouped = entriesBySlug(sessions);
       for (const slug of [...grouped.keys()].sort()) {
         if (this.stopped) return;
         const card = this.cards.get(slug) ?? {
           slug,
-          seen: this.store.seen(slug),
+          seen: new Set<string>(),
           revs: null,
           revsSet: false,
           revsError: null,
           readErrors: 0,
         };
+        // Fold in deliveries other sessions made since the last tick.
+        for (const cid of this.store.seen(slug)) card.seen.add(cid);
         this.cards.set(slug, card);
         await this.pollReview(card, grouped.get(slug)!);
       }
     } catch (e) {
       this.log(`watch loop error: ${messageOf(e)}`);
     } finally {
+      if (locked) this.store.release();
       this.ticking = false;
     }
   }

@@ -17,6 +17,8 @@ const OTHER_SLUG = "owner/repo@main/worktree/bbb2222";
 class FakeStore implements SeenStore {
   readonly data = new Map<string, Map<string, Comment>>();
   readonly updates: string[] = [];
+  /** When false, tryAcquire reports the directory lock as busy. */
+  acquirable = true;
 
   seen(slug: string): Set<string> {
     return new Set(this.data.get(slug)?.keys() ?? []);
@@ -26,6 +28,14 @@ class FakeStore implements SeenStore {
     this.data.set(slug, new Map(snapshot));
     this.updates.push(slug);
   }
+
+  reload(): void {}
+
+  tryAcquire(): boolean {
+    return this.acquirable;
+  }
+
+  release(): void {}
 }
 
 interface Scenario {
@@ -81,6 +91,15 @@ async function harness(
 }
 
 describe("Watcher", () => {
+  it("when the directory lock is busy then the tick delivers nothing", async () => {
+    const dir = await tempDir();
+    const path = await writeSessionFile(dir, "s1.json", sessionData("src/a.py", "1", "new", "question"));
+    const scenario = await harness([[{ pid: 1, slug: SLUG, path }]]);
+    scenario.store.acquirable = false;
+    await scenario.watcher.tick();
+    expect(scenario.frames).toEqual([]);
+  });
+
   it("when new comment then frame has label and context", async () => {
     const dir = await tempDir();
     const path = await writeSessionFile(dir, "s1.json", sessionData("src/a.py", "1", "new", "question"));

@@ -8,13 +8,23 @@
  */
 
 import { createHash } from "node:crypto";
-import { mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import {
+  mkdirSync,
+  readFileSync,
+  realpathSync,
+  statSync,
+  unlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 
 import type { Comment } from "./reviews.ts";
 
 export const defaultStateDir = join(homedir(), ".cache", "tuicr-notify");
+
+/** A lock older than this is treated as abandoned by a crashed session. */
+const LOCK_STALE_MS = 60_000;
 
 /** Watch key: the directory the watch runs in. */
 export function notifyKey(cwd: string): string {
@@ -30,14 +40,25 @@ function safeRealpath(cwd: string): string {
   }
 }
 
-/** Snapshot store, shared by the Watcher and the tests. */
+/**
+ * Delivered-snapshot store plus the per-directory lock that serialises the
+ * deliver cycle across concurrent sessions of the directory. Shared by the
+ * Watcher and the tests.
+ */
 export interface SeenStore {
   seen(slug: string): Set<string>;
   update(slug: string, snapshot: Map<string, Comment>): void;
+  /** Re-read the snapshot from disk: another session may have delivered. */
+  reload(): void;
+  /** Take the directory lock for the deliver cycle; false when it is busy. */
+  tryAcquire(): boolean;
+  /** Release the directory lock. */
+  release(): void;
 }
 
 export class NotifyState implements SeenStore {
   private readonly path: string;
+  private readonly lockPath: string;
   private data: Record<string, Record<string, unknown>>;
 
   constructor(
@@ -45,8 +66,48 @@ export class NotifyState implements SeenStore {
     cwd: string,
     private readonly log: (message: string) => void = () => {},
   ) {
-    this.path = join(stateDir, `${notifyKey(cwd)}.json`);
+    const key = notifyKey(cwd);
+    this.path = join(stateDir, `${key}.json`);
+    this.lockPath = join(stateDir, `${key}.lock`);
     this.data = this.load();
+  }
+
+  /** Re-read the snapshot: concurrent sessions share the file. */
+  reload(): void {
+    this.data = this.load();
+  }
+
+  /** Serialise the deliver cycle across concurrent sessions of the directory. */
+  tryAcquire(): boolean {
+    this.ensureStateDir();
+    if (this.writeLock()) return true;
+    if (!isStaleLock(this.lockPath)) return false;
+    // Abandoned by a crashed session: drop it and take it once.
+    try {
+      unlinkSync(this.lockPath);
+    } catch {
+      return false;
+    }
+    return this.writeLock();
+  }
+
+  release(): void {
+    try {
+      unlinkSync(this.lockPath);
+    } catch {
+      // not held or already removed
+    }
+  }
+
+  private writeLock(): boolean {
+    try {
+      writeFileSync(this.lockPath, String(process.pid), { flag: "wx" });
+      return true;
+    } catch (e) {
+      if ((e as NodeJS.ErrnoException).code === "EEXIST") return false;
+      this.log(`lock not taken (${messageOf(e)})`);
+      return false;
+    }
   }
 
   /** Comments of this review delivered before us (by previous runs). */
@@ -95,14 +156,32 @@ export class NotifyState implements SeenStore {
 
   private write(): void {
     try {
-      mkdirSync(join(this.path, ".."), { recursive: true });
+      this.ensureStateDir();
       writeFileSync(this.path, JSON.stringify(this.data));
     } catch (e) {
       this.log(`state not written (${messageOf(e)}) — restart protection lost`);
+    }
+  }
+
+  /** Best-effort state directory creation; real failures surface in writeLock/write. */
+  private ensureStateDir(): void {
+    try {
+      mkdirSync(join(this.lockPath, ".."), { recursive: true });
+    } catch {
+      // best-effort
     }
   }
 }
 
 function messageOf(e: unknown): string {
   return e instanceof Error ? e.message : String(e);
+}
+
+/** True when the lock file exists and is older than LOCK_STALE_MS. */
+function isStaleLock(lockPath: string): boolean {
+  try {
+    return Date.now() - statSync(lockPath).mtimeMs > LOCK_STALE_MS;
+  } catch {
+    return false;
+  }
 }
