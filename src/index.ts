@@ -66,16 +66,16 @@ export default function (pi: ExtensionAPI): void {
     name: "tuicr_reply",
     label: "Tuicr reply",
     description:
-      "Send a reply to a tuicr review comment. The address is part of the first line of the comment block: up to « — » in the \"tuicr: new review comments\" message or up to \" \" in the tuicr_list output. Review label, path, line number and + or - sign — all part of the address.",
+      "Send a reply to a tuicr review comment. The address is part of the first line of the comment block: up to « — » in the \"tuicr: new review comment\" message or up to \" \" in the tuicr_list output. Review label, path, line number and + or - sign — all part of the address.",
     parameters: Type.Object({
       address: Type.String({
         description:
-          "Comment address from the \"tuicr: new review comments\" message or the tuicr_list output, e.g.: '[label] src/a.py:12 +', '[label] src/a.py:30 -', '[label] src/a.py', '[label] review'",
+          "Comment address from the \"tuicr: new review comment\" message or the tuicr_list output, e.g.: '[label] src/a.py:12 +', '[label] src/a.py:30 -', '[label] src/a.py', '[label] review'",
       }),
       text: Type.String({ description: "Reply text" }),
     }),
     promptGuidelines: [
-      "tuicr review comments arrive in the chat as \"tuicr: new review comments\" messages. In each block the first line has the form «<address> — <comment text>» (for a line comment the address includes the review label, path, line number and + or - sign); the lines below it are code context, not separate comments.",
+      "Each tuicr review comment arrives in the chat as its own \"tuicr: new review comment\" message. The first line has the form «<address> — <comment text>» (for a line comment the address includes the review label, path, line number and + or - sign); the lines below it are code context, not part of the address.",
       "Reply via tuicr_reply: the address is the first line of the block without the comment text (up to « — » in the message or up to \" \" in tuicr_list), do not change the label, path, line number and sign; the reply text goes in text.",
       "An address without a label is accepted only when there is exactly one review in the directory.",
       "Do not duplicate the reply in the chat: explanatory prose and retelling of the review correspondence are not needed.",

@@ -3,9 +3,10 @@
 
 ## [0.1.0] - 2026-12-31
 
-- Watching the open reviews of the directory: new comments arrive in the chat
-  as "tuicr: new review comments" messages (an idle session triggers the
-  agent's reply at once, a busy one weaves the message into its current work).
+- Watching the open reviews of the directory: each new comment arrives in
+  the chat as its own "tuicr: new review comment" message (an idle session
+  triggers the agent's reply at once, a busy one weaves the message into its
+  current work).
 - The watcher's lifecycle is tied to the session: `session_start` starts it,
   `session_shutdown` stops it; restart and resume do not resend already
   delivered comments.
