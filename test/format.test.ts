@@ -126,12 +126,9 @@ describe("formatCommentMessage", () => {
   it("when a line comment then the message lists every reply parameter", () => {
     const c = comment({ id: "c1", path: "src/a.py", line: "12", side: "new", content: "question" });
     expect(formatCommentMessage(c, "main/commits/a..b")).toBe(
-      "tuicr: comment on src/a.py:12 (new)\n" +
+      "tuicr: src/a.py:12 (new)\n" +
         "\n" +
-        "label: main/commits/a..b\n" +
-        "path: src/a.py\n" +
-        "line: 12\n" +
-        "side: new\n" +
+        "label: main/commits/a..b, path: src/a.py, line: 12, side: new\n" +
         "\n" +
         "question",
     );
@@ -140,7 +137,7 @@ describe("formatCommentMessage", () => {
   it("when a file comment then line and side are absent", () => {
     const c = comment({ id: "c1", path: "src/a.py", content: "file-wide" });
     expect(formatCommentMessage(c, "l")).toBe(
-      "tuicr: comment on src/a.py\n\nlabel: l\npath: src/a.py\n\nfile-wide",
+      "tuicr: src/a.py\n\nlabel: l, path: src/a.py\n\nfile-wide",
     );
   });
 
@@ -164,6 +161,6 @@ describe("formatCommentMessage", () => {
       files: { "src/a.py": { line_comments: { "12": [{ id: "c1", side: "new", author: "user", content: "question" }] } } },
     };
     const c = [...extractComments(data as never).values()][0]!;
-    expect(formatCommentMessage(c, "l")).toContain("tuicr: comment on src/a.py:12 (new)");
+    expect(formatCommentMessage(c, "l")).toContain("tuicr: src/a.py:12 (new)");
   });
 });

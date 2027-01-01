@@ -24,11 +24,11 @@ export function formatCommentMessage(
   label: string,
   contexts?: Map<string, string[]> | null,
 ): string {
-  const lines = [`tuicr: ${summary(c)}`, "", `label: ${label}`];
-  if (c.path !== null) lines.push(`path: ${c.path}`);
-  if (c.line !== null) lines.push(`line: ${c.line}`);
-  if (c.side !== null) lines.push(`side: ${c.side}`);
-  lines.push("", c.content);
+  const parts = [`label: ${label}`];
+  if (c.path !== null) parts.push(`path: ${c.path}`);
+  if (c.line !== null) parts.push(`line: ${c.line}`);
+  if (c.side !== null) parts.push(`side: ${c.side}`);
+  const lines = [`tuicr: ${summary(c)}`, "", parts.join(", "), "", c.content];
   const context = contexts?.get(c.id);
   if (context) lines.push("", ...context);
   return lines.join("\n");
@@ -37,8 +37,8 @@ export function formatCommentMessage(
 /** One-line summary of where the comment sits, for the chat reader. */
 function summary(c: Comment): string {
   if (c.path === null) return "review comment";
-  if (c.line === null) return `comment on ${c.path}`;
-  return `comment on ${c.path}:${c.line} (${c.side})`;
+  if (c.line === null) return c.path;
+  return `${c.path}:${c.line} (${c.side})`;
 }
 
 /**
