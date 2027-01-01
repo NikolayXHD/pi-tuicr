@@ -87,7 +87,9 @@ describe("Watcher", () => {
     const path = await writeSessionFile(dir, "s1.json", sessionData("src/a.py", "1", "new", "question"));
     const scenario = await harness([[{ pid: 1, slug: SLUG, path }]], { contexts: true });
     await scenario.watcher.tick();
-    expect(scenario.frames).toEqual([`tuicr: [${LABEL}] src/a.py:1 + — question\n\nctx`]);
+    expect(scenario.frames).toEqual([
+      `tuicr: comment on src/a.py:1 (new)\n\nlabel: ${LABEL}\npath: src/a.py\nline: 1\nside: new\n\nquestion\n\nctx`,
+    ]);
   });
 
   it("when source unsupported then frame is bare", async () => {
@@ -95,7 +97,9 @@ describe("Watcher", () => {
     const path = await writeSessionFile(dir, "s1.json", sessionData("src/a.py", "1", "new", "question"));
     const scenario = await harness([[{ pid: 1, slug: SLUG, path }]]);
     await scenario.watcher.tick();
-    expect(scenario.frames).toEqual([`tuicr: [${LABEL}] src/a.py:1 + — question`]);
+    expect(scenario.frames).toEqual([
+      `tuicr: comment on src/a.py:1 (new)\n\nlabel: ${LABEL}\npath: src/a.py\nline: 1\nside: new\n\nquestion`,
+    ]);
   });
 
   it("when two reviews have comments then frames are sorted by slug", async () => {
@@ -107,8 +111,8 @@ describe("Watcher", () => {
     const scenario = await harness([[later, earlier]]);
     await scenario.watcher.tick();
     expect(scenario.frames).toEqual([
-      `tuicr: [${LABEL}] src/a.py:1 + — first`,
-      `tuicr: [main/worktree/bbb2222] src/b.py:2 - — second`,
+      `tuicr: comment on src/a.py:1 (new)\n\nlabel: ${LABEL}\npath: src/a.py\nline: 1\nside: new\n\nfirst`,
+      `tuicr: comment on src/b.py:2 (old)\n\nlabel: main/worktree/bbb2222\npath: src/b.py\nline: 2\nside: old\n\nsecond`,
     ]);
   });
 
@@ -124,8 +128,8 @@ describe("Watcher", () => {
     ]);
     await scenario.watcher.tick();
     expect(scenario.frames).toEqual([
-      `tuicr: [${LABEL}] src/a.py:1 + — first`,
-      `tuicr: [${LABEL}] src/b.py:2 + — second`,
+      `tuicr: comment on src/a.py:1 (new)\n\nlabel: ${LABEL}\npath: src/a.py\nline: 1\nside: new\n\nfirst`,
+      `tuicr: comment on src/b.py:2 (new)\n\nlabel: ${LABEL}\npath: src/b.py\nline: 2\nside: new\n\nsecond`,
     ]);
     expect(scenario.store.updates).toEqual([SLUG]);
   });
@@ -165,15 +169,15 @@ describe("Watcher", () => {
     ]);
     await scenario.watcher.tick();
     expect(scenario.frames).toEqual([
-      `tuicr: [${LABEL}] src/a.py:1 + — first`,
-      `tuicr: [${LABEL}] src/b.py:2 + — second`,
+      `tuicr: comment on src/a.py:1 (new)\n\nlabel: ${LABEL}\npath: src/a.py\nline: 1\nside: new\n\nfirst`,
+      `tuicr: comment on src/b.py:2 (new)\n\nlabel: ${LABEL}\npath: src/b.py\nline: 2\nside: new\n\nsecond`,
     ]);
     // tick 2: file B temporarily unreadable, file A gives a new comment
     await writeFile(pathB, "{broken", "utf8");
     await writeA(true);
     await scenario.watcher.tick();
     expect(scenario.frames).toHaveLength(3);
-    expect(scenario.frames[2]).toBe(`tuicr: [${LABEL}] src/a.py:1 + — third`);
+    expect(scenario.frames[2]).toBe(`tuicr: comment on src/a.py:1 (new)\n\nlabel: ${LABEL}\npath: src/a.py\nline: 1\nside: new\n\nthird`);
     // tick 3: B restored — its comments are already delivered, no second delta
     await writeB();
     await scenario.watcher.tick();
@@ -189,7 +193,9 @@ describe("Watcher", () => {
     ]);
     await scenario.watcher.tick();
     await scenario.watcher.tick();
-    expect(scenario.frames).toEqual([`tuicr: [${LABEL}] src/a.py:1 + — question`]);
+    expect(scenario.frames).toEqual([
+      `tuicr: comment on src/a.py:1 (new)\n\nlabel: ${LABEL}\npath: src/a.py\nline: 1\nside: new\n\nquestion`,
+    ]);
   });
 
   it("when file unreadable then other review keeps working", async () => {
@@ -202,7 +208,7 @@ describe("Watcher", () => {
     const scenario = await harness(Array.from({ length: 12 }, () => [brokenEntry, goodEntry]));
     for (let i = 0; i < 12; i += 1) await scenario.watcher.tick();
     expect(scenario.frames).toHaveLength(2);
-    expect(scenario.frames[0]).toBe(`tuicr: [${LABEL}] src/a.py:1 + — question`);
+    expect(scenario.frames[0]).toBe(`tuicr: comment on src/a.py:1 (new)\n\nlabel: ${LABEL}\npath: src/a.py\nline: 1\nside: new\n\nquestion`);
     expect(scenario.frames[1]).toContain("10 times in a row");
   });
 

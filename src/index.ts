@@ -66,7 +66,7 @@ export default function (pi: ExtensionAPI): void {
     name: "tuicr_reply",
     label: "Tuicr reply",
     description:
-      "Send a reply to a tuicr review comment. The comment location comes from the first line of its message: «tuicr: [label] path:line ± — comment text». Pass the location as label/path/line/side parameters and the reply text in text.",
+      "Send a reply to a tuicr review comment. The comment message lists the reply parameters (label, path, line, side) — copy their values into the same-named parameters; the reply text goes in text.",
     parameters: Type.Object({
       label: Type.Optional(
         Type.String({
@@ -95,9 +95,8 @@ export default function (pi: ExtensionAPI): void {
       text: Type.String({ description: "Reply text" }),
     }),
     promptGuidelines: [
-      "Each tuicr review comment arrives in the chat as its own message: the first line is «tuicr: [label] path:line ± — comment text»; below it, separated by a blank line, is the code context.",
-      "Reply via tuicr_reply: pass the comment location as parameters — label (the text in brackets), path, line, side (new for +, old for -) — and the reply text in text.",
-      "Omit label when there is exactly one review in the directory; omit path, line and side for a whole-review comment; omit line and side for a file comment.",
+      "Each tuicr review comment arrives in the chat as its own message: the first lines list the reply parameters (label, path, line, side — only those the comment has), below them is the comment text, below that the code context.",
+      "Reply via tuicr_reply: copy the parameter values from the message into the same-named parameters and put the reply text in text.",
       "Do not duplicate the reply in the chat: explanatory prose and retelling of the review correspondence are not needed.",
       "An \"error: …\" line means the code context could not be obtained: tell the user about it.",
       "Write the reply text clearly: each thesis in its own paragraph.",

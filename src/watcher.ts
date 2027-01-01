@@ -24,7 +24,7 @@ import {
   sessionRevs,
   type DiffRevs,
 } from "./diff-context.ts";
-import { formatDelta } from "./format.ts";
+import { formatCommentMessage } from "./format.ts";
 import { NotifyState, defaultStateDir, type SeenStore } from "./state.ts";
 
 const POLL_INTERVAL_MS = 1000;
@@ -182,9 +182,13 @@ export class Watcher {
     );
     for (let i = 0; i < added.length; i += 1) {
       if (this.stopped) return;
-      let message = formatDelta([added[i]!], fresh, contexts, reviewLabel(card.slug));
+      let message = formatCommentMessage(
+        fresh.get(added[i]!)!,
+        reviewLabel(card.slug),
+        contexts,
+      );
       if (card.revsError && i === 0) message += `\n${card.revsError}`;
-      await this.deliver(`${SOURCE_PREFIX}${message}`);
+      await this.deliver(message);
     }
     for (const cid of fresh.keys()) card.seen.add(cid);
     this.store.update(card.slug, fresh);

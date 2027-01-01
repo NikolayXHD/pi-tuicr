@@ -13,22 +13,32 @@ export function anchor(c: Comment): string {
   return `${c.path}:${c.line} ${sign}`;
 }
 
-/** One block per new comment: «address — text»; the diff window follows, separated by a blank line. */
-export function formatDelta(
-  added: string[],
-  fresh: Map<string, Comment>,
+/**
+ * The chat message for one comment: the reply parameters (label, path, line,
+ * side — only those the comment has), the comment text, the diff window.
+ * The parameter names mirror the tuicr_reply schema — the agent copies the
+ * values without parsing anything.
+ */
+export function formatCommentMessage(
+  c: Comment,
+  label: string,
   contexts?: Map<string, string[]> | null,
-  label?: string | null,
 ): string {
-  const blocks = added.map((cid) => {
-    const c = fresh.get(cid)!;
-    return withContext(
-      `${labelPrefix(label)}${anchor(c)} — ${c.content}`,
-      c,
-      contexts,
-    );
-  });
-  return blocks.join("\n");
+  const lines = [`tuicr: ${summary(c)}`, "", `label: ${label}`];
+  if (c.path !== null) lines.push(`path: ${c.path}`);
+  if (c.line !== null) lines.push(`line: ${c.line}`);
+  if (c.side !== null) lines.push(`side: ${c.side}`);
+  lines.push("", c.content);
+  const context = contexts?.get(c.id);
+  if (context) lines.push("", ...context);
+  return lines.join("\n");
+}
+
+/** One-line summary of where the comment sits, for the chat reader. */
+function summary(c: Comment): string {
+  if (c.path === null) return "review comment";
+  if (c.line === null) return `comment on ${c.path}`;
+  return `comment on ${c.path}:${c.line} (${c.side})`;
 }
 
 /**

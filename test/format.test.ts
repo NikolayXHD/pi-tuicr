@@ -1,14 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-import { anchor, commentsWord, formatDelta, formatListing } from "../src/format.ts";
-import { extractComments, listComments, type Comment, type TuicrSession } from "../src/reviews.ts";
-import {
-  fileSession,
-  lineSession,
-  makeLineComment,
-  reviewSession,
-} from "./helpers.ts";
-
+import { anchor, commentsWord, formatCommentMessage, formatListing } from "../src/format.ts";
+import { extractComments, listComments, type Comment } from "../src/reviews.ts";
 function comment(partial: Partial<Comment> & Pick<Comment, "id">): Comment {
   return {
     path: null,
@@ -34,52 +27,6 @@ describe("anchor", () => {
   it("when comment is a file or review anchor then address is path or review", () => {
     expect(anchor(comment({ id: "c1", path: "src/b.py" }))).toBe("src/b.py");
     expect(anchor(comment({ id: "c1" }))).toBe("review");
-  });
-});
-
-describe("formatDelta", () => {
-  it("when new comment has anchor form then line is address and text", () => {
-    expect(
-      formatDelta(["c1"], new Map([["c1", comment({ id: "c1", path: "src/a.py", line: "12", side: "new", content: "question" })]])),
-    ).toBe("src/a.py:12 + — question");
-  });
-
-  it("when content has newlines then line keeps them", () => {
-    expect(
-      formatDelta(["c1"], new Map([["c1", comment({ id: "c1", path: "src/a.py", line: "1", content: "first\nsecond" })]])),
-    ).toBe("src/a.py:1 + — first\nsecond");
-  });
-
-  it("when delta has context then block is head plus lines", () => {
-    const contexts = new Map([["c1", ["@@ -9,7 +9,9 @@", " a", ">> +b", " c"]]]);
-    expect(
-      formatDelta(["c1"], new Map([["c1", comment({ id: "c1", path: "src/a.py", line: "12", side: "new", content: "question" })]]), contexts),
-    ).toBe(
-      "src/a.py:12 + — question\n\n" +
-        "@@ -9,7 +9,9 @@\n a\n>> +b\n c",
-    );
-  });
-
-  it("when delta mixes context and error then blocks keep order", () => {
-    const c1 = comment({ id: "c1", path: "src/a.py", line: "12", side: "new", content: "question 1" });
-    const c2 = comment({ id: "c2", path: "src/b.py", line: "30", side: "old", content: "question 2" });
-    const contexts = new Map([
-      ["c1", ["@@ -9,7 +9,9 @@", ">> +b"]],
-      ["c2", ["error: failed to rebuild diff context for src/b.py:30 -: …"]],
-    ]);
-    expect(formatDelta(["c1", "c2"], new Map([["c1", c1], ["c2", c2]]), contexts)).toBe(
-      "src/a.py:12 + — question 1\n\n@@ -9,7 +9,9 @@\n>> +b\n" +
-        "src/b.py:30 - — question 2\n\nerror: failed to rebuild diff context for src/b.py:30 -: …",
-    );
-  });
-
-  it("when delta has label then block starts with it", () => {
-    const contexts = new Map([["c1", ["@@ -3,8 +3,9 @@"]]]);
-    expect(
-      formatDelta(["c1"], new Map([["c1", comment({ id: "c1", path: "src/a.py", line: "12", side: "new", content: "question" })]]), contexts, "main/commits/aaa1111..aaa1111"),
-    ).toBe(
-      "[main/commits/aaa1111..aaa1111] src/a.py:12 + — question\n\n" + "@@ -3,8 +3,9 @@",
-    );
   });
 });
 
@@ -175,14 +122,48 @@ describe("formatListing", () => {
   });
 });
 
-describe("extractComments through delta format", () => {
-  const cases: [string, TuicrSession, string][] = [
-    ["line", lineSession(), "src/a.py:12 + — text"],
-    ["file", fileSession(), "src/a.py — text"],
-    ["review", reviewSession(), "review — text"],
-  ];
-  it.each(cases)("when %s anchor comes from session builder then delta line matches", (_name, data, expected) => {
-    const comment = [...extractComments(data).values()][0]!;
-    expect(formatDelta(["c1"], new Map([["c1", comment]]))).toBe(expected);
+describe("formatCommentMessage", () => {
+  it("when a line comment then the message lists every reply parameter", () => {
+    const c = comment({ id: "c1", path: "src/a.py", line: "12", side: "new", content: "question" });
+    expect(formatCommentMessage(c, "main/commits/a..b")).toBe(
+      "tuicr: comment on src/a.py:12 (new)\n" +
+        "\n" +
+        "label: main/commits/a..b\n" +
+        "path: src/a.py\n" +
+        "line: 12\n" +
+        "side: new\n" +
+        "\n" +
+        "question",
+    );
+  });
+
+  it("when a file comment then line and side are absent", () => {
+    const c = comment({ id: "c1", path: "src/a.py", content: "file-wide" });
+    expect(formatCommentMessage(c, "l")).toBe(
+      "tuicr: comment on src/a.py\n\nlabel: l\npath: src/a.py\n\nfile-wide",
+    );
+  });
+
+  it("when a review comment then only the label is listed", () => {
+    const c = comment({ id: "c1", content: "general" });
+    expect(formatCommentMessage(c, "l")).toBe(
+      "tuicr: review comment\n\nlabel: l\n\ngeneral",
+    );
+  });
+
+  it("when contexts exist then the diff window follows the text", () => {
+    const c = comment({ id: "c1", path: "src/a.py", line: "12", side: "new", content: "question" });
+    const contexts = new Map([["c1", ["@@ -9,7 +9,9 @@", ">> +b"]]]);
+    expect(formatCommentMessage(c, "l", contexts)).toContain(
+      "question\n\n@@ -9,7 +9,9 @@\n>> +b",
+    );
+  });
+
+  it("when the comment comes from a session file then the message is built from it", () => {
+    const data = {
+      files: { "src/a.py": { line_comments: { "12": [{ id: "c1", side: "new", author: "user", content: "question" }] } } },
+    };
+    const c = [...extractComments(data as never).values()][0]!;
+    expect(formatCommentMessage(c, "l")).toContain("tuicr: comment on src/a.py:12 (new)");
   });
 });

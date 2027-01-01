@@ -11,8 +11,8 @@ the session and lives exactly as long as the session does.
    offers review targets (uncommitted changes, a commit range, a forge PR).
    Comments on lines, ranges and files are written in the TUI.
 3. The pi session in the same directory watches the review automatically:
-   every new comment arrives in the chat as its own message
-   starting with "tuicr: ", and the agent reacts to it.
+   every new comment arrives in the chat as its own message listing
+   the reply parameters, and the agent reacts to it.
 4. The agent's reply appears in tuicr as a comment on the review, next to
    the code under discussion.
 5. The user reads and continues the discussion in the tuicr TUI — the
@@ -22,9 +22,9 @@ the session and lives exactly as long as the session does.
 
 - **Watches** the open tuicr reviews of the current directory (session files
   under `~/.local/share/tuicr/reviews/`) and sends a chat message per
-  comment: the first line is «tuicr: <address> — <text>» (`[label]
-  path:line +` or `-`), below it, separated by a blank line — the diff
-  window rebuilt from git. An idle session triggers the agent's reply
+  comment: its first lines list the reply parameters (label, path, line,
+  side), below them — the comment text and the diff window rebuilt from
+  git. An idle session triggers the agent's reply
   immediately; a busy agent weaves the message into its current work.
 - **Needs no reminders**: the watcher's start and stop are tied to session
   events (`session_start` / `session_shutdown`), the list of delivered
