@@ -128,21 +128,23 @@ describe("formatCommentMessage", () => {
     expect(formatCommentMessage(c, "main/commits/a..b")).toBe(
       "tuicr — label: main/commits/a..b, path: src/a.py, line: 12, side: new\n" +
         "\n" +
-        "question",
+        "question\n" +
+        "\n" +
+        "**target: src/a.py:12 (new)**",
     );
   });
 
   it("when a file comment then line and side are absent", () => {
     const c = comment({ id: "c1", path: "src/a.py", content: "file-wide" });
     expect(formatCommentMessage(c, "l")).toBe(
-      "tuicr — label: l, path: src/a.py\n\nfile-wide",
+      "tuicr — label: l, path: src/a.py\n\nfile-wide\n\n**target: src/a.py**",
     );
   });
 
   it("when a review comment then only the label is listed", () => {
     const c = comment({ id: "c1", content: "general" });
     expect(formatCommentMessage(c, "l")).toBe(
-      "tuicr — label: l\n\ngeneral",
+      "tuicr — label: l\n\ngeneral\n\n**target: review**",
     );
   });
 
@@ -150,7 +152,7 @@ describe("formatCommentMessage", () => {
     const c = comment({ id: "c1", path: "src/a.py", line: "12", side: "new", content: "question" });
     const contexts = new Map([["c1", ["@@ -9,7 +9,9 @@", ">> +b"]]]);
     expect(formatCommentMessage(c, "l", contexts)).toContain(
-      "question\n\n@@ -9,7 +9,9 @@\n>> +b",
+      "question\n\n**target: src/a.py:12 (new)**\n\n```diff\n@@ -9,7 +9,9 @@\n>> +b\n```",
     );
   });
 

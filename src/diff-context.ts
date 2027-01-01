@@ -112,12 +112,11 @@ export async function sessionRevs(
 /**
  * Context lines around the `line` of the `side`.
  *
- * Rendering: diff lines with the `>>` anchor marker (escaped `\>>` so
- * markdown does not fragment the message), offset on each side of the
- * anchor up to MAX_ANCHOR_WINDOW lines. The `@@` header and truncation
- * markers are not rendered — the reply parameters carry the line number.
- * The block follows the comment separated by a blank line. All failures
- * are DiffContextError.
+ * Rendering: plain diff lines, offset on each side of the anchor up to
+ * MAX_ANCHOR_WINDOW lines. The `@@` header and truncation markers are not
+ * rendered — the reply parameters and the message's target line carry the
+ * anchor. The block is wrapped in a ```diff fence by the message
+ * formatter. All failures are DiffContextError.
  */
 export async function hunkFor(
   revs: DiffRevs,
@@ -318,18 +317,14 @@ function anchorIndex(
 
 /**
  * The window around the anchor: up to MAX_ANCHOR_WINDOW lines on each side,
- * the `>>` marker on the anchor line, escaped as `\>>` so markdown does not
- * read it as a nested blockquote and fragment the message. The block
- * follows the comment separated by a blank line.
+ * plain diff lines — the anchor is indicated by the message's target line,
+ * not by a marker inside the diff (a marker shifts the line and breaks the
+ * diff alignment). The message wraps the block in a ```diff fence.
  */
 function renderWindow(body: string[], idx: number): string[] {
   const first = Math.max(0, idx - MAX_ANCHOR_WINDOW);
   const last = Math.min(body.length, idx + MAX_ANCHOR_WINDOW + 1);
-  const block: string[] = [];
-  for (let i = first; i < last; i += 1) {
-    block.push(i === idx ? `\\>> ${body[i]!}` : body[i]!);
-  }
-  return block;
+  return body.slice(first, last);
 }
 
 /** Displaying a value in an error message: a string in quotes, the rest as JSON. */
