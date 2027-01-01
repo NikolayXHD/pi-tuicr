@@ -340,7 +340,7 @@ function repr(value: unknown): string {
   return json === undefined ? String(value) : json;
 }
 
-/** Разбиение как Python str.splitlines: CRLF/CR/LF, без хвостовой пустой. */
+/** Разбиение на строки по CRLF/CR/LF; завершающий разделитель хвостовой пустой строки не даёт. */
 function splitLines(text: string): string[] {
   if (text === "") return [];
   const parts = text.split(/\r\n|\r|\n/);
